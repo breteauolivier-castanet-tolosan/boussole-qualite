@@ -1,6 +1,6 @@
 /* Service worker : met l'application en cache pour qu'elle fonctionne sans internet.
    À chaque nouvelle version, changer CACHE (ex. bq-v2) pour que les appareils récupèrent la mise à jour. */
-const CACHE='bq-v1.1.0';
+const CACHE='bq-v1.2.0';
 const FILES=['./','index.html','style.css','rules.js','app.js','manifest.webmanifest',
   'icons/icon-192.png','icons/icon-512.png','icons/maskable-512.png','icons/apple-touch-icon.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)))});

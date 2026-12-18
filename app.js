@@ -2,7 +2,7 @@
    Données : localStorage de l'appareil ('bq-cases' = analyses, 'boussole-state' = dernière saisie de la boussole).
    Rien n'est envoyé sur internet. */
 {
-const VERSION='1.1.0';
+const VERSION='1.2.0';
 const $=id=>document.getElementById(id);
 let view=$('view');
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -248,6 +248,14 @@ function viewCase(id,isNew){
   </div>
   <div class="panel"><h3>Cas similaires dans ton historique</h3><div id="c-sim"></div></div>
   ${SECS.map(([sid,title,tag])=>`<details class="sec" data-sec="${sid}" ${openSet.has(sid)?'open':''}><summary><span class="dot ${filled(sid,c)?'full':''}" id="dot-${sid}"></span>${title} <span class="dtag">${tag}</span></summary><div class="body" id="sb-${sid}">${secBody(sid,c)}</div></details>`).join('')}
+  <div class="panel no-print" id="ai"><h3>Demander à Claude</h3>
+    <p class="small muted">La fiche part avec ta consigne dans l'app Claude, sur ton abonnement. Il faut internet.</p>
+    <div class="field"><label class="lbl" for="ai-ask">Ce que tu veux</label><select id="ai-ask">${ASKS.map((a,i)=>`<option value="${i}">${esc(a[0])}</option>`).join('')}</select></div>
+    <div class="field"><label class="lbl" for="ai-more">Précision (facultatif)</label><input type="text" id="ai-more" placeholder="Ex. : le client exige une réponse sous 10 jours"></div>
+    <label class="row small" style="gap:8px;cursor:pointer"><input type="checkbox" id="ai-anon" checked style="width:20px;height:20px"> Retirer le client et la référence</label>
+    <p class="note">Le contenu est envoyé à Anthropic. Pour des données sensibles (défense, client), vérifie d'abord ce que ton entreprise autorise.</p>
+    <div class="row"><button type="button" id="ai-go">Copier et ouvrir Claude</button><span class="small muted" id="ai-st"></span></div>
+  </div>
   <div class="savebar no-print"><button type="button" id="c-print">PDF</button><button type="button" class="ghost" id="c-copy">Copier</button><button type="button" class="ghost" id="c-json">Partager</button><button type="button" class="danger" id="c-del">Supprimer</button><span class="saved" id="c-saved">Enregistré</span></div>`;
   $('f-statut').value=c.statut;
   const sim=()=>{$('c-sim').innerHTML=simHTML(similar(caseText(c),c.state,c.id))};
@@ -275,12 +283,33 @@ function viewCase(id,isNew){
   $('c-print').addEventListener('click',()=>printCase(c));
   $('c-copy').addEventListener('click',()=>copy(caseTextFull(c)));
   $('c-json').addEventListener('click',()=>shareFile(fileName(c,'txt'),'text/plain',caseTextFull(c)));
+  $('ai-go').addEventListener('click',()=>askClaude(c));
   const del=$('c-del');
   del.addEventListener('click',()=>{
     if(del.dataset.armed){cases=cases.filter(x=>x.id!==c.id);persist();cur=null;toast('Analyse supprimée');location.hash='#analyses';return}
     del.dataset.armed='1';del.textContent='Confirmer la suppression';setTimeout(()=>{if(del.isConnected){delete del.dataset.armed;del.textContent='Supprimer'}},4000);
   });
   if(isNew)setTimeout(()=>$('f-titre').focus(),50);
+}
+/* ---------- Passer la main à Claude (abonnement de l'utilisateur, pas d'API) ---------- */
+const ASKS=[
+  ["Challenger ma cause racine (D4)","Joue le rôle d'un auditeur qualité exigeant. Challenge mon analyse des causes (D4) : la cause racine est-elle démontrée ou seulement supposée ? Les deux chaînes de 5 pourquoi (apparition et non-détection) tiennent-elles ? Qu'est-ce qui manque comme preuve ? Liste les points faibles par ordre d'importance."],
+  ["Vérifier mes actions (D5-D6)","Vérifie mes actions correctives : traitent-elles la cause racine et la non-détection, ou seulement le symptôme ? Y a-t-il un détrompeur possible ? Le critère d'efficacité est-il mesurable et fixé à l'avance ? Propose des améliorations concrètes."],
+  ["Relire tout le 8D","Relis ce 8D comme un client exigeant le ferait. Pour chaque discipline D1 à D8, dis ce qui est solide, ce qui manque et ce qu'il faut corriger avant d'envoyer."],
+  ["Proposer d'autres causes possibles","À partir de la description (QQOQCP, Est / N'est pas) et de l'Ishikawa, propose des causes possibles que j'ai pu oublier, classées par famille 6M, et pour chacune un moyen simple de la confirmer ou de l'écarter."],
+  ["Rédiger la réponse au client","Rédige une réponse claire et factuelle au client à partir de ce 8D : problème, endiguement, cause racine démontrée, actions avec dates, vérification de l'efficacité. Ton professionnel, sans jargon inutile."],
+  ["Quelles normes s'appliquent ?","Quelles exigences normatives s'appliquent à ce cas (EN 9100, IPC, IATF, ECSS, ISO 22163 selon le secteur) ? Cite les sources et dis clairement ce que tu n'as pas pu vérifier."]
+];
+function askClaude(c){
+  if(!navigator.onLine){toast('Pas de connexion : Claude a besoin d\u2019internet.');return}
+  const [,ask]=ASKS[+$('ai-ask').value||0];
+  const more=$('ai-more').value.trim();
+  const src=$('ai-anon').checked?Object.assign({},c,{client:'',reference:''}):c;
+  const txt=`${ask}${more?`\nPrécision : ${more}`:''}\nRéponds en français, de façon courte et lisible sur téléphone. Distingue les faits, les estimations et ton avis.\n\n---\n${caseTextFull(src)}`;
+  const st=$('ai-st');
+  const open=()=>{const url=txt.length<6000?'https://claude.ai/new?q='+encodeURIComponent(txt):'https://claude.ai/new';window.open(url,'_blank','noopener');
+    st.textContent=txt.length<6000?'Fiche copiée. Si elle n\u2019apparaît pas dans Claude, colle-la.':'Fiche copiée : colle-la dans Claude.'};
+  try{navigator.clipboard.writeText(txt).then(open,open)}catch(e){open()}
 }
 function fileName(c,ext){return `${(c.titre||'analyse').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^\w-]+/g,'-').replace(/^-|-$/g,'').slice(0,50)||'analyse'}.${ext}`}
 function caseTextFull(c){
