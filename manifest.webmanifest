@@ -1,0 +1,17 @@
+{
+  "name": "Boussole qualité",
+  "short_name": "Boussole",
+  "description": "Choisir le bon outil qualité, saisir ses analyses et retrouver les cas similaires, même sans internet.",
+  "lang": "fr",
+  "id": "./",
+  "start_url": "./#boussole",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f3f5f7",
+  "theme_color": "#0d5c8c",
+  "icons": [
+    {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

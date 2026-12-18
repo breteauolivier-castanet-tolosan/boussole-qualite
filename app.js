@@ -1,0 +1,440 @@
+/* Boussole qualité : application hors ligne.
+   Données : localStorage de l'appareil ('bq-cases' = analyses, 'boussole-state' = dernière saisie de la boussole).
+   Rien n'est envoyé sur internet. */
+{
+const VERSION='1.0.0';
+const $=id=>document.getElementById(id);
+let view=$('view');
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
+const frDate=iso=>{if(!iso)return '';const [y,m,d]=iso.slice(0,10).split('-');return `${d}/${m}/${y}`};
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+
+/* ---------- Stockage ---------- */
+const KEY='bq-cases';
+let cases=[];
+function load(){try{cases=JSON.parse(localStorage.getItem(KEY)||'[]');if(!Array.isArray(cases))cases=[]}catch(e){cases=[]}}
+function persist(){try{localStorage.setItem(KEY,JSON.stringify(cases));return true}catch(e){toast("Enregistrement impossible : mémoire pleine ou bloquée. Fais une sauvegarde.");return false}}
+function getBState(){try{const v=JSON.parse(localStorage.getItem('boussole-state')||'null');if(v&&v.sit)return Object.assign({},EXAMPLE,v)}catch(e){}return Object.assign({},EXAMPLE)}
+function setBState(s){try{localStorage.setItem('boussole-state',JSON.stringify(s))}catch(e){}}
+load();
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+
+function blankCase(state){
+  const s=Object.assign({},EXAMPLE,state||{});
+  return {id:uid(),createdAt:new Date().toISOString(),updatedAt:new Date().toISOString(),
+    titre:'',client:'',reference:'',date:today(),statut:'ouvert',tags:'',state:s,cadre:computePlan(s).cadre,
+    equipe:'',qqoqcp:{quoi:s.ctx||'',qui:'',ou:'',quand:'',comment:'',combien:''},estpas:'',endiguement:'',
+    ishikawa:{effet:'',main:'',matiere:'',methode:'',machine:'',milieu:'',mesure:''},
+    pq:{app:['','','','',''],det:['','','','','']},cause:'',preuve:'',
+    actions:[{quoi:'',qui:'',quand:'',statut:'à faire'}],critere:'',resultat:'',standards:'',lecons:'',dateCloture:'',commentaire:''};
+}
+const getPath=(o,p)=>p.split('.').reduce((a,k)=>a==null?a:a[k],o);
+function setPath(o,p,v){const ks=p.split('.');let a=o;ks.slice(0,-1).forEach(k=>{if(a[k]==null)a[k]={};a=a[k]});a[ks.at(-1)]=v}
+function hasContent(c){
+  const skip=new Set(['id','createdAt','updatedAt','date','statut','state','cadre']);
+  const walk=v=>typeof v==='string'?(v.trim()!==''&&v!=='à faire'):Array.isArray(v)?v.some(walk):v&&typeof v==='object'?Object.values(v).some(walk):false;
+  return Object.entries(c).some(([k,v])=>{
+    if(skip.has(k))return false;
+    if(k==='qqoqcp')return Object.entries(v||{}).some(([q,x])=>!(q==='quoi'&&x===(c.state?.ctx||''))&&walk(x)); // le contexte recopié de la boussole ne compte pas
+    return walk(v);
+  });
+}
+
+/* ---------- Recherche de cas similaires (local, sans IA) ---------- */
+const STOP=new Set('les des une un le la de du et en au aux pour par sur dans avec sans pas est sont ont a ce cette ces qui que quoi ou où il elle ils elles on nous vous se sa son ses leur leurs plus moins tres très tout tous toute toutes comme mais donc car lors apres après avant entre chez fait faire etre être avoir été cas lot lots piece pieces pièce pièces client'.split(' ').map(w=>w.normalize('NFD').replace(/[\u0300-\u036f]/g,'')));
+function tokens(t){
+  return String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').split(/[^a-z0-9]+/)
+    .filter(w=>w.length>2&&!STOP.has(w)).map(w=>w.length>4?w.replace(/(s|x)$/,''):w);
+}
+function caseText(c){
+  return [c.titre,c.client,c.tags,c.state&&c.state.ctx,Object.values(c.qqoqcp||{}).join(' '),c.estpas,c.ishikawa&&c.ishikawa.effet,
+    c.cause,(c.pq?.app||[]).join(' '),(c.pq?.det||[]).join(' ')].join(' ');
+}
+const CRIT=['sit','grav','rec','cause','data','ctrl','sect'];
+function similar(query,state,excludeId,max=3){
+  const pool=cases.filter(c=>c.id!==excludeId&&hasContent(c));
+  if(!pool.length)return [];
+  const docs=pool.map(c=>tokens(caseText(c)));
+  const q=tokens(query);
+  const df={};docs.forEach(d=>new Set(d).forEach(w=>df[w]=(df[w]||0)+1));
+  const N=docs.length+1;
+  const vec=ws=>{const tf={};ws.forEach(w=>tf[w]=(tf[w]||0)+1);const v={};for(const w in tf)v[w]=tf[w]*Math.log(1+N/(1+(df[w]||0)));return v};
+  const norm=v=>Math.sqrt(Object.values(v).reduce((a,x)=>a+x*x,0))||1;
+  const qv=vec(q),qn=norm(qv);
+  return pool.map((c,i)=>{
+    const dv=vec(docs[i]);let dot=0;for(const w in qv)if(dv[w])dot+=qv[w]*dv[w];
+    const text=q.length?dot/(qn*norm(dv)):0;
+    const cs=c.state||{};let m=0,tot=0;CRIT.forEach(k=>{const w=k==='sit'?2:1;tot+=w;if(state&&cs[k]===state[k])m+=w});
+    const crit=state?m/tot:0;
+    const common=Object.keys(qv).filter(w=>dv[w]);
+    const score=q.length?0.65*text+0.35*crit:0.6*crit;
+    return {c,score,common};
+  }).filter(x=>x.score>=0.25).sort((a,b)=>b.score-a.score).slice(0,max);
+}
+function simHTML(list){
+  if(!list.length)return `<p class="note">Aucun cas proche dans ton historique pour l'instant. Plus tu enregistres d'analyses, plus les suggestions seront justes.</p>`;
+  return `<div class="sim">${list.map(({c,score,common})=>{
+    const lesson=c.cause||[...(c.pq?.app||[])].reverse().find(x=>x)||'';
+    const acts=(c.actions||[]).filter(a=>a.quoi).slice(0,2).map(a=>a.quoi).join(' ; ');
+    return `<a class="simc" href="#cas-${esc(c.id)}"><span class="t"><span>${esc(c.titre||'Sans titre')}</span><span class="score">${Math.round(score*100)} % proche</span></span>
+      <p>${esc(c.cadre||'')} · ${esc(frDate(c.date))} · <span class="pill ${c.statut==='clos'?'closed':'open'}">${c.statut==='clos'?'Clos':'Ouvert'}</span></p>
+      ${lesson?`<p><b>Cause racine :</b> ${esc(lesson)}</p>`:''}${acts?`<p><b>Actions :</b> ${esc(acts)}</p>`:''}
+      ${c.resultat?`<p><b>Efficacité :</b> ${esc(c.resultat)}</p>`:''}
+      ${common.length?`<p class="small">Mots communs : ${esc(common.slice(0,6).join(', '))}</p>`:''}</a>`}).join('')}</div>`;
+}
+
+/* ---------- Rendu du plan ---------- */
+function chipsHTML(prefix,state,show){
+  const names={sit:'Situation',grav:'Gravité',rec:'Récurrence',cause:'Cause',data:'Données disponibles',ctrl:'Mode de contrôle',sect:'Secteur'};
+  return Object.keys(OPTS).map(k=>`<fieldset ${k!=='sit'&&!show.includes(k)?'hidden':''} data-g="${k}"><legend>${names[k]}</legend><div class="chips">${
+    OPTS[k].map(([v,l])=>`<input type="radio" name="${prefix}${k}" id="${prefix}${k}-${v}" value="${v}" ${state[k]===v?'checked':''}><label for="${prefix}${k}-${v}">${esc(l)}</label>`).join('')}</div></fieldset>`).join('');
+}
+function readChips(root,prefix,base){
+  const s=Object.assign({},base);
+  Object.keys(OPTS).forEach(k=>{const el=root.querySelector(`input[name="${prefix}${k}"]:checked`);if(el)s[k]=el.value});
+  return s;
+}
+function planHTML(r){
+  return `<div class="verdict"><span class="k">Cadre recommandé</span><h2>${esc(r.cadre)}</h2><p>${esc(r.why)}</p></div>
+  <div class="legend">Niveau qui pilote : <span class="tag lv-Op">Op</span>opérateur, trieur <span class="tag lv-Tech">Tech</span>technicien, ingénieur <span class="tag lv-Mgr">Mgr</span>responsable</div>
+  <div class="phases">${r.plan.map(([n,w,st],i)=>`<div class="phase"><div class="num">${i+1}</div><div><h3>${esc(n)} <small>${esc(w)}</small></h3>
+    <div class="steps">${st.map(x=>`<div class="step"><div class="t"><strong>${esc(x.tool)}</strong><span class="tag lv-${x.lv}">${x.lv}</span></div><p>${esc(x.what)}</p></div>`).join('')}</div></div></div>`).join('')}</div>
+  ${r.traps.length?`<div class="panel"><h3>Pièges à éviter ici</h3><ul class="list">${r.traps.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></div>`:''}
+  <div class="panel"><h3>Exigences normatives liées</h3>${r.refs.length?r.refs.map(x=>`<div class="ref"><span class="pill ${x.ok?'ok':'no'}">${x.ok?'Vérifié':'Non vérifié'}</span><span>${esc(x.t)}${x.u?` · <a href="${esc(x.u)}" target="_blank" rel="noopener">source</a>`:''}</span></div>`).join(''):`<p class="note">Pas de référentiel sectoriel choisi (secteur « Autre »). Vérifie les exigences propres à ton client.</p>`}
+  <p class="note">Délais indicatifs, issus de la pratique : cale-les sur le cahier des charges du client. Les niveaux et le choix des outils sont une recommandation, pas une exigence de norme.</p></div>`;
+}
+function planText(r){
+  const s=r.s;
+  let out=`PLAN D'ACTION QUALITÉ\nSituation : ${optLabel('sit',s.sit)}`+r.show.map(k=>` · ${optLabel(k,s[k])}`).join('')+`\n`;
+  if(s.ctx)out+=`Contexte : ${s.ctx}\n`;
+  out+=`\nCadre : ${r.cadre}\n${r.why}\n`;
+  r.plan.forEach(([n,w,st],i)=>{out+=`\n${i+1}. ${n} (${w})\n`;st.forEach(x=>{out+=`   - [${x.lv}] ${x.tool} : ${x.what}\n`})});
+  if(r.traps.length){out+=`\nPièges à éviter :\n`;r.traps.forEach(x=>out+=`   - ${x}\n`)}
+  return out+`\nDélais indicatifs, à caler sur les exigences du client.`;
+}
+
+/* ---------- Vue : Boussole ---------- */
+function viewBoussole(){
+  const st=getBState();
+  view.innerHTML=`<div><h1>Quel outil, quel plan ?</h1><p class="lead">Décris la situation : la boussole choisit le cadre, les outils et le plan d'action. Elle te montre aussi tes cas passés qui ressemblent.</p></div>
+  <div class="grid">
+    <section class="panel sticky" aria-label="Situation"><form id="bf" class="fields" style="grid-template-columns:minmax(0,1fr)" onsubmit="return false">
+      ${chipsHTML('b-',st,SHOW[st.sit])}
+      <div class="field"><label class="lbl" for="b-ctx">Contexte en une phrase</label><textarea id="b-ctx" placeholder="Ex. : rayures sur pièces peintes, ligne 2, lot du 24/11">${esc(st.ctx)}</textarea></div>
+    </form></section>
+    <section style="display:flex;flex-direction:column;gap:18px" aria-live="polite">
+      <div class="row"><a class="btn" href="#nouveau">Créer une analyse avec ce plan</a><button type="button" class="ghost" id="b-copy">Copier le plan</button><button type="button" class="ghost" id="b-reset">Revenir à l'exemple</button></div>
+      <div class="panel"><h3>Cas similaires dans ton historique</h3><div id="b-sim"></div></div>
+      <div id="b-plan" style="display:flex;flex-direction:column;gap:18px"></div>
+    </section>
+  </div>`;
+  const f=$('bf');
+  const upd=()=>{
+    const s=readChips(f,'b-',getBState());s.ctx=$('b-ctx').value.trim();setBState(s);
+    f.querySelectorAll('fieldset[data-g]').forEach(fs=>{const k=fs.dataset.g;if(k!=='sit')fs.hidden=!SHOW[s.sit].includes(k)});
+    const r=computePlan(s);$('b-plan').innerHTML=planHTML(r);
+    $('b-sim').innerHTML=simHTML(similar(s.ctx,s,null));
+    return r;
+  };
+  f.addEventListener('change',upd);
+  let t;$('b-ctx').addEventListener('input',()=>{clearTimeout(t);t=setTimeout(upd,300)});
+  $('b-copy').addEventListener('click',()=>copy(planText(upd())));
+  $('b-reset').addEventListener('click',()=>{setBState(Object.assign({},EXAMPLE));viewBoussole()});
+  upd();
+}
+
+/* ---------- Vue : liste des analyses ---------- */
+let listQ='',listS='tous';
+function viewAnalyses(){
+  const open=cases.filter(c=>c.statut!=='clos').length;
+  view.innerHTML=`<div class="row" style="justify-content:space-between"><div><h1>Mes analyses</h1><p class="lead">Enregistrées sur cet appareil uniquement. Pense à faire une sauvegarde de temps en temps.</p></div>
+    <div class="row"><a class="btn" href="#nouveau">Nouvelle analyse</a><button type="button" class="ghost" id="l-csv">Exporter Excel</button></div></div>
+  <div class="stats"><div class="stat"><b>${cases.length}</b><span>analyses</span></div><div class="stat"><b>${open}</b><span>ouvertes</span></div><div class="stat"><b>${cases.length-open}</b><span>closes</span></div>
+    <div class="stat"><b>${lateActions()}</b><span>actions en retard</span></div></div>
+  ${insightsHTML()}
+  <div class="row"><input type="search" id="l-q" placeholder="Rechercher : mot, client, référence, cause…" value="${esc(listQ)}" style="flex:1 1 260px" aria-label="Rechercher">
+    <select id="l-s" style="width:auto" aria-label="Statut"><option value="tous">Tous</option><option value="ouvert">Ouverts</option><option value="clos">Clos</option></select></div>
+  <div class="cases" id="l-list"></div>`;
+  $('l-s').value=listS;
+  const draw=()=>{
+    const q=tokens(listQ);
+    let L=cases.filter(c=>listS==='tous'||(listS==='clos')===(c.statut==='clos'));
+    if(q.length){const full=c=>tokens(JSON.stringify(c)).join(' ');L=L.filter(c=>{const t=full(c);return q.every(w=>t.includes(w))})}
+    L.sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));
+    $('l-list').innerHTML=L.length?L.map(c=>`<a class="case" href="#cas-${esc(c.id)}"><span class="ti">${esc(c.titre||'Sans titre')}</span>
+      <span class="pill ${c.statut==='clos'?'closed':'open'}">${c.statut==='clos'?'Clos':'Ouvert'}</span>
+      <span class="me">${esc([c.cadre,c.client,c.reference,frDate(c.date)].filter(Boolean).join(' · '))}${c.cause?` · Cause : ${esc(c.cause.slice(0,90))}`:''}</span></a>`).join('')
+      :cases.length?`<div class="empty">Aucune analyse ne correspond.</div>`
+      :`<div class="empty"><p>Aucune analyse pour l'instant.</p><p class="row" style="justify-content:center;margin-top:12px"><a class="btn" href="#nouveau">Créer la première</a><button type="button" class="ghost" id="l-demo">Charger 2 exemples</button></p></div>`;
+    const d=$('l-demo');if(d)d.addEventListener('click',()=>{loadDemo();viewAnalyses()});
+  };
+  $('l-q').addEventListener('input',e=>{listQ=e.target.value;draw()});
+  $('l-s').addEventListener('change',e=>{listS=e.target.value;draw()});
+  $('l-csv').addEventListener('click',exportCSV);
+  draw();
+}
+function lateActions(){const t=today();return cases.reduce((n,c)=>n+(c.actions||[]).filter(a=>a.quoi&&a.quand&&a.quand<t&&a.statut!=='fait').length,0)}
+function insightsHTML(){
+  const withC=cases.filter(hasContent);
+  if(withC.length<2)return '';
+  const fam={main:"Main-d'œuvre",matiere:'Matière',methode:'Méthode',machine:'Machine',milieu:'Milieu',mesure:'Mesure'};
+  const cnt=Object.keys(fam).map(k=>[fam[k],withC.filter(c=>(c.ishikawa?.[k]||'').trim()).length]).filter(x=>x[1]).sort((a,b)=>b[1]-a[1]);
+  const sits={};withC.forEach(c=>{const l=optLabel('sit',c.state?.sit);if(l)sits[l]=(sits[l]||0)+1});
+  const topS=Object.entries(sits).sort((a,b)=>b[1]-a[1]).slice(0,3);
+  const tags={};withC.forEach(c=>String(c.tags||'').split(/[,;]/).map(x=>x.trim().toLowerCase()).filter(Boolean).forEach(t=>tags[t]=(tags[t]||0)+1));
+  const topT=Object.entries(tags).sort((a,b)=>b[1]-a[1]).slice(0,5);
+  const max=Math.max(1,...cnt.map(x=>x[1]));
+  return `<div class="panel"><h3>Ce que disent tes analyses</h3>
+    ${cnt.length?`<div><p class="lbl">Familles Ishikawa les plus citées</p>${cnt.map(([l,n])=>`<div class="row small" style="flex-wrap:nowrap"><span style="width:8.5em">${l}</span><span style="flex:1;background:var(--accent-soft);border-radius:4px"><span style="display:block;height:12px;border-radius:4px;background:var(--accent);width:${Math.round(n/max*100)}%"></span></span><span style="width:2em;text-align:right">${n}</span></div>`).join('')}</div>`:''}
+    ${topS.length?`<p class="small"><b>Situations les plus fréquentes :</b> ${esc(topS.map(([l,n])=>`${l} (${n})`).join(', '))}</p>`:''}
+    ${topT.length?`<p class="small"><b>Mots-clés récurrents :</b> ${esc(topT.map(([l,n])=>`${l} (${n})`).join(', '))}</p>`:''}</div>`;
+}
+
+/* ---------- Vue : fiche d'analyse ---------- */
+const SECS=[
+  ['sit','Situation et plan recommandé','Boussole'],
+  ['d1','Équipe','D1'],['d2','Description du problème','D2'],['d3','Endiguement','D3'],
+  ['ish','Ishikawa (6M)','D4'],['pq','5 Pourquoi','D4'],['cr','Cause racine démontrée','D4'],
+  ['act','Actions correctives','D5'],['eff','Efficacité','D6'],['per','Pérennisation','D7'],['clo','Clôture','D8']
+];
+const SECF={d1:['equipe'],d2:['qqoqcp','estpas'],d3:['endiguement'],ish:['ishikawa'],pq:['pq'],cr:['cause','preuve'],act:['actions'],eff:['critere','resultat'],per:['standards','lecons'],clo:['dateCloture','commentaire']};
+let cur=null,saveT=null;
+const ta=(k,label,ph,c)=>`<div class="field"><label class="lbl" for="f-${k}">${label}</label><textarea id="f-${k}" data-k="${k}" placeholder="${esc(ph||'')}">${esc(getPath(c,k))}</textarea></div>`;
+const tx=(k,label,ph,c,type='text')=>`<div class="field"><label class="lbl" for="f-${k}">${label}</label><input type="${type}" id="f-${k}" data-k="${k}" value="${esc(getPath(c,k))}" placeholder="${esc(ph||'')}"></div>`;
+function secBody(id,c){
+  switch(id){
+    case 'sit':return `<div class="fields" style="grid-template-columns:minmax(0,1fr)">${chipsHTML('c-',c.state,SHOW[c.state.sit])}</div>
+      <details><summary class="btn ghost" style="width:max-content">Voir le plan recommandé</summary><div id="c-plan" style="display:flex;flex-direction:column;gap:14px;margin-top:12px">${planHTML(computePlan(c.state))}</div></details>`;
+    case 'd1':return ta('equipe','Pilote et membres','Pilote : … / Production, qualité, méthodes, terrain',c);
+    case 'd2':return `<div class="fields">${[['quoi','Quoi ? (le défaut, en faits)'],['qui','Qui ? (qui détecte, qui est touché)'],['ou','Où ? (ligne, poste, client)'],['quand','Quand ? (date, équipe, lot)'],['comment','Comment ? (détecté comment)'],['combien','Combien ? (quantité, taux, coût)']].map(([k,l])=>ta('qqoqcp.'+k,l,'',c)).join('')}</div>
+      ${ta('estpas',"Est / N'est pas",'Le défaut EST sur… / il N\u2019EST PAS sur…',c)}`;
+    case 'd3':return ta('endiguement','Actions immédiates','Stocks bloqués, tri 100 % : quantités triées / rejetées, lieux (interne, transit, client)',c);
+    case 'ish':return `${tx('ishikawa.effet','Effet étudié (la tête du poisson)','',c)}<div class="fields">${[['main',"Main-d'œuvre"],['matiere','Matière'],['methode','Méthode'],['machine','Machine'],['milieu','Milieu'],['mesure','Mesure']].map(([k,l])=>ta('ishikawa.'+k,l,'Une cause par ligne',c)).join('')}</div>`;
+    case 'pq':return `<div class="chains">${[['app','Pourquoi le défaut est-il apparu ?'],['det',"Pourquoi n'a-t-il pas été détecté ?"]].map(([k,l])=>`<div class="field"><span class="lbl">${l}</span>${[0,1,2,3,4].map(i=>`<div class="why"><span>P${i+1}</span><input type="text" id="f-pq-${k}-${i}" data-k="pq.${k}.${i}" value="${esc(c.pq[k][i])}" aria-label="${l} ${i+1}"></div>`).join('')}</div>`).join('')}</div>
+      <p class="note">S'arrêter sur une cause sur laquelle on peut agir. « Erreur opérateur » n'est pas une cause racine.</p>`;
+    case 'cr':return `${ta('cause','Cause racine retenue','',c)}${ta('preuve','Preuve (démontrer plutôt que supposer)','Défaut reproduit en activant la cause / disparu en la supprimant, données…',c)}`;
+    case 'act':return `<div class="acts" id="c-acts">${c.actions.map((a,i)=>`<div class="act">
+      <div class="field what"><label class="lbl" for="f-a${i}q">Action ${i+1}</label><input type="text" id="f-a${i}q" data-k="actions.${i}.quoi" value="${esc(a.quoi)}" placeholder="Poka-Yoke, standard, formation…"></div>
+      <div class="field"><label class="lbl" for="f-a${i}w">Qui</label><input type="text" id="f-a${i}w" data-k="actions.${i}.qui" value="${esc(a.qui)}"></div>
+      <div class="field"><label class="lbl" for="f-a${i}d">Échéance</label><input type="date" id="f-a${i}d" data-k="actions.${i}.quand" value="${esc(a.quand)}"></div>
+      <div class="field"><label class="lbl" for="f-a${i}s">Statut</label><select id="f-a${i}s" data-k="actions.${i}.statut">${['à faire','en cours','fait'].map(o=>`<option ${a.statut===o?'selected':''}>${o}</option>`).join('')}</select></div>
+      <button type="button" class="ghost mini" data-del="${i}" aria-label="Supprimer l'action ${i+1}">Retirer</button></div>`).join('')}</div>
+      <button type="button" class="ghost" id="c-add" style="width:max-content">Ajouter une action</button>`;
+    case 'eff':return `${ta('critere','Critère de clôture fixé à l\u2019avance','Ex. : zéro défaut sur 3 lots ou 4 semaines',c)}${ta('resultat','Résultat constaté','Taux avant / après, période observée',c)}`;
+    case 'per':return `${ta('standards','Standards mis à jour','AMDEC, plan de surveillance, instruction de poste, audit de poste…',c)}${ta('lecons','Leçons apprises','À déployer sur les produits, lignes ou sites similaires',c)}`;
+    case 'clo':return `${tx('dateCloture','Date de clôture','',c,'date')}${ta('commentaire','Commentaire de clôture','Validation client, reconnaissance de l\u2019équipe',c)}`;
+  }
+}
+function filled(id,c){
+  if(id==='sit')return true;
+  const walk=v=>typeof v==='string'?(v.trim()!==''&&v!=='à faire'):Array.isArray(v)?v.some(walk):v&&typeof v==='object'?Object.values(v).some(walk):false;
+  return SECF[id].some(k=>id==='act'?c.actions.some(a=>a.quoi.trim()):walk(c[k]));
+}
+function viewCase(id,isNew){
+  const c=cases.find(x=>x.id===id);
+  if(!c){view.innerHTML=`<div class="empty"><p>Cette analyse n'existe pas ou plus.</p><p style="margin-top:12px"><a class="btn" href="#analyses">Retour à la liste</a></p></div>`;return}
+  cur=c;
+  if(!c.pq)c.pq={app:['','','','',''],det:['','','','','']};
+  if(!c.actions||!c.actions.length)c.actions=[{quoi:'',qui:'',quand:'',statut:'à faire'}];
+  const openSet=new Set(isNew?['sit','d2']:[]);
+  view.innerHTML=`<div class="row no-print" style="justify-content:space-between"><a href="#analyses">← Mes analyses</a><span class="pill ${c.statut==='clos'?'closed':'open'}" id="c-pill">${c.statut==='clos'?'Clos':'Ouvert'}</span></div>
+  <div class="panel">
+    ${tx('titre','Titre de l\u2019analyse','Ex. : Rayures pièces peintes – réclamation client',c)}
+    <div class="fields">${tx('client','Client','',c)}${tx('reference','Référence (n° réclamation, pièce…)','',c)}${tx('date','Date d\u2019ouverture','',c,'date')}
+      <div class="field"><label class="lbl" for="f-statut">Statut</label><select id="f-statut" data-k="statut"><option value="ouvert">Ouvert</option><option value="clos">Clos</option></select></div></div>
+    ${tx('tags','Mots-clés (séparés par des virgules)','peinture, rayure, ligne 2',c)}
+    <p class="small muted">Cadre : <b id="c-cadre">${esc(c.cadre)}</b></p>
+  </div>
+  <div class="panel"><h3>Cas similaires dans ton historique</h3><div id="c-sim"></div></div>
+  ${SECS.map(([sid,title,tag])=>`<details class="sec" data-sec="${sid}" ${openSet.has(sid)?'open':''}><summary><span class="dot ${filled(sid,c)?'full':''}" id="dot-${sid}"></span>${title} <span class="dtag">${tag}</span></summary><div class="body" id="sb-${sid}">${secBody(sid,c)}</div></details>`).join('')}
+  <div class="savebar no-print"><button type="button" id="c-print">PDF</button><button type="button" class="ghost" id="c-copy">Copier</button><button type="button" class="ghost" id="c-json">Partager</button><button type="button" class="danger" id="c-del">Supprimer</button><span class="saved" id="c-saved">Enregistré</span></div>`;
+  $('f-statut').value=c.statut;
+  const sim=()=>{$('c-sim').innerHTML=simHTML(similar(caseText(c),c.state,c.id))};
+  sim();
+  const touch=()=>{c.updatedAt=new Date().toISOString();$('c-saved').textContent='Enregistrement…';clearTimeout(saveT);saveT=setTimeout(()=>{if(persist())$('c-saved').textContent='Enregistré';sim()},400)};
+  view.addEventListener('input',e=>{
+    const k=e.target.dataset.k;if(!k)return;
+    setPath(c,k,e.target.value);
+    if(k==='statut'){$('c-pill').className='pill '+(c.statut==='clos'?'closed':'open');$('c-pill').textContent=c.statut==='clos'?'Clos':'Ouvert';if(c.statut==='clos'&&!c.dateCloture){c.dateCloture=today();const d=$('f-dateCloture');if(d)d.value=c.dateCloture}}
+    const sec=e.target.closest('details.sec');if(sec){const d=$('dot-'+sec.dataset.sec);if(d)d.classList.toggle('full',filled(sec.dataset.sec,c))}
+    touch();
+  });
+  view.addEventListener('change',e=>{
+    if(e.target.name&&e.target.name.startsWith('c-')){
+      c.state=readChips($('sb-sit'),'c-',c.state);const r=computePlan(c.state);c.cadre=r.cadre;$('c-cadre').textContent=r.cadre;
+      $('sb-sit').querySelectorAll('fieldset[data-g]').forEach(fs=>{const k=fs.dataset.g;if(k!=='sit')fs.hidden=!SHOW[c.state.sit].includes(k)});
+      $('c-plan').innerHTML=planHTML(r);touch();
+    }
+  });
+  const redrawActs=()=>{$('sb-act').innerHTML=secBody('act',c);$('dot-act').classList.toggle('full',filled('act',c))};
+  view.addEventListener('click',e=>{
+    if(e.target.id==='c-add'){c.actions.push({quoi:'',qui:'',quand:'',statut:'à faire'});redrawActs();touch();const L=c.actions.length-1;$('f-a'+L+'q').focus()}
+    else if(e.target.dataset.del!=null){c.actions.splice(+e.target.dataset.del,1);if(!c.actions.length)c.actions.push({quoi:'',qui:'',quand:'',statut:'à faire'});redrawActs();touch()}
+  });
+  $('c-print').addEventListener('click',()=>printCase(c));
+  $('c-copy').addEventListener('click',()=>copy(caseTextFull(c)));
+  $('c-json').addEventListener('click',()=>shareFile(fileName(c,'txt'),'text/plain',caseTextFull(c)));
+  const del=$('c-del');
+  del.addEventListener('click',()=>{
+    if(del.dataset.armed){cases=cases.filter(x=>x.id!==c.id);persist();cur=null;toast('Analyse supprimée');location.hash='#analyses';return}
+    del.dataset.armed='1';del.textContent='Confirmer la suppression';setTimeout(()=>{if(del.isConnected){delete del.dataset.armed;del.textContent='Supprimer'}},4000);
+  });
+  if(isNew)setTimeout(()=>$('f-titre').focus(),50);
+}
+function fileName(c,ext){return `${(c.titre||'analyse').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^\w-]+/g,'-').replace(/^-|-$/g,'').slice(0,50)||'analyse'}.${ext}`}
+function caseTextFull(c){
+  const L=[];const add=(t,v)=>{if(v&&String(v).trim())L.push(`${t} : ${v}`)};
+  L.push(`ANALYSE QUALITÉ – ${c.titre||'Sans titre'}`);
+  add('Client',c.client);add('Référence',c.reference);add('Ouverte le',frDate(c.date));add('Statut',c.statut==='clos'?'Clos':'Ouvert');add('Cadre',c.cadre);add('Mots-clés',c.tags);
+  const s=c.state;L.push(`Situation : ${optLabel('sit',s.sit)}`+(SHOW[s.sit]||[]).map(k=>` · ${optLabel(k,s[k])}`).join(''));
+  const H=t=>L.push('',t.toUpperCase());
+  H('D1 Équipe');add('Équipe',c.equipe);
+  H('D2 Description');Object.entries({quoi:'Quoi',qui:'Qui',ou:'Où',quand:'Quand',comment:'Comment',combien:'Combien'}).forEach(([k,l])=>add(l,c.qqoqcp[k]));add("Est / N'est pas",c.estpas);
+  H('D3 Endiguement');add('Actions immédiates',c.endiguement);
+  H('D4 Analyse des causes');add('Effet',c.ishikawa.effet);[['main',"Main-d'œuvre"],['matiere','Matière'],['methode','Méthode'],['machine','Machine'],['milieu','Milieu'],['mesure','Mesure']].forEach(([k,l])=>add(l,c.ishikawa[k]));
+  c.pq.app.forEach((v,i)=>add(`Apparition P${i+1}`,v));c.pq.det.forEach((v,i)=>add(`Non-détection P${i+1}`,v));add('Cause racine',c.cause);add('Preuve',c.preuve);
+  H('D5 Actions');c.actions.filter(a=>a.quoi).forEach((a,i)=>L.push(`${i+1}. ${a.quoi}`+(a.qui?` – ${a.qui}`:'')+(a.quand?` – ${frDate(a.quand)}`:'')+` – ${a.statut}`));
+  H('D6 Efficacité');add('Critère',c.critere);add('Résultat',c.resultat);
+  H('D7 Pérennisation');add('Standards mis à jour',c.standards);add('Leçons apprises',c.lecons);
+  H('D8 Clôture');add('Date',frDate(c.dateCloture));add('Commentaire',c.commentaire);
+  return L.join('\n');
+}
+function printCase(c){
+  let p=$('print');if(!p){p=document.createElement('div');p.id='print';p.className='print-only';document.body.appendChild(p)}
+  p.innerHTML=`<pre style="white-space:pre-wrap;font:11pt/1.45 var(--f-body)">${esc(caseTextFull(c))}</pre>`;
+  document.body.classList.add('printing');
+  try{window.print()}catch(e){toast("Impression indisponible ici : utilise « Copier en texte ».")}
+  setTimeout(()=>document.body.classList.remove('printing'),500);
+}
+
+/* ---------- Export, sauvegarde ---------- */
+function download(name,mime,text){
+  try{const url=URL.createObjectURL(new Blob([text],{type:mime}));const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);toast('Fichier créé : '+name)}
+  catch(e){toast('Téléchargement impossible ici.')}
+}
+async function shareFile(name,mime,text){
+  try{const f=new File([text],name,{type:mime});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:name});return}}catch(e){if(e&&e.name==='AbortError')return}
+  download(name,mime,text);
+}
+function exportCSV(){
+  const cols=[['Titre',c=>c.titre],['Client',c=>c.client],['Référence',c=>c.reference],['Ouverte le',c=>frDate(c.date)],['Statut',c=>c.statut],['Cadre',c=>c.cadre],
+    ['Situation',c=>optLabel('sit',c.state?.sit)],['Gravité',c=>optLabel('grav',c.state?.grav)],['Mots-clés',c=>c.tags],['Problème (quoi)',c=>c.qqoqcp?.quoi],
+    ['Cause racine',c=>c.cause],['Preuve',c=>c.preuve],['Actions',c=>(c.actions||[]).filter(a=>a.quoi).map(a=>`${a.quoi} (${a.qui||'?'}, ${frDate(a.quand)||'?'}, ${a.statut})`).join(' | ')],
+    ['Efficacité',c=>c.resultat],['Clôturée le',c=>frDate(c.dateCloture)]];
+  const q=v=>`"${String(v??'').replace(/"/g,'""').replace(/\r?\n/g,' ')}"`;
+  const csv='\ufeff'+[cols.map(x=>q(x[0])).join(';'),...cases.map(c=>cols.map(x=>q(x[1](c))).join(';'))].join('\r\n');
+  shareFile(`analyses-qualite-${today()}.csv`,'text/csv',csv);
+}
+function backup(){
+  localStorage.setItem('bq-last-backup',new Date().toISOString());
+  shareFile(`boussole-sauvegarde-${today()}.json`,'application/json',JSON.stringify({app:'boussole-qualite',version:VERSION,date:new Date().toISOString(),cases},null,1));
+}
+function restore(file){
+  const r=new FileReader();
+  r.onload=()=>{try{
+    const d=JSON.parse(r.result);const list=Array.isArray(d)?d:d.cases;if(!Array.isArray(list))throw 0;
+    let add=0,upd=0;
+    list.forEach(x=>{if(!x||!x.id)return;const i=cases.findIndex(c=>c.id===x.id);const y=Object.assign(blankCase(x.state),x);
+      if(i<0){cases.push(y);add++}else if((x.updatedAt||'')>(cases[i].updatedAt||'')){cases[i]=y;upd++}});
+    persist();toast(`${add} analyse(s) ajoutée(s), ${upd} mise(s) à jour`);route();
+  }catch(e){toast("Ce fichier n'est pas une sauvegarde de la Boussole.")}};
+  r.readAsText(file);
+}
+function loadDemo(){
+  const a=blankCase({sit:'reclamation',grav:'majeure',rec:'deja',cause:'pistes',data:'comptage',ctrl:'visuel',sect:'auto'});
+  Object.assign(a,{titre:'Exemple – Rayures sur capots peints',client:'Client automobile',reference:'REC-0001',tags:'peinture, rayure, manutention',
+    qqoqcp:{quoi:'Rayures de 5 à 20 mm sur face visible de capots peints',qui:'Détecté par le client au montage',ou:'Ligne 2, après peinture',quand:'Lots de semaine 46, équipe de nuit surtout',comment:'Contrôle visuel client',combien:'37 pièces sur 1 200 (3 %)'},
+    endiguement:'Blocage stock interne et transit, tri 100 % chez le client : 1 200 triées, 41 rejetées.',
+    ishikawa:{effet:'Rayures face visible',main:'Nouveaux opérateurs de nuit',matiere:'',methode:'Pas de consigne de manutention',machine:'Bacs de transport sans intercalaire',milieu:'Éclairage faible en zone de contrôle',mesure:'Pas de pièce limite au poste'},
+    pq:{app:['Les pièces frottent entre elles','Les bacs n\u2019ont pas d\u2019intercalaires','Intercalaires retirés pour gagner de la place','Aucun standard de conditionnement',''],det:['Le contrôleur ne voit pas les rayures fines','Éclairage 300 lux au poste','Poste déplacé sans étude d\u2019éclairage','','']},
+    cause:'Bacs sans intercalaires : aucun standard de conditionnement après le déplacement de la ligne',preuve:'Essai sur 200 pièces : 0 rayure avec intercalaires, 7 sans.',
+    actions:[{quoi:'Bacs avec intercalaires mousse (Poka-Yoke : le bac ne ferme pas sans)',qui:'Méthodes',quand:'2026-12-05',statut:'fait'},{quoi:'Éclairage 1 000 lux au poste de contrôle',qui:'Maintenance',quand:'2026-12-10',statut:'fait'}],
+    critere:'Zéro rayure sur 4 semaines',resultat:'0 rayure sur 5 semaines (3 % avant)',statut:'clos',dateCloture:'2026-12-15',lecons:'Étendre les intercalaires aux lignes 1 et 3'});
+  const b=blankCase({sit:'desaccord',grav:'majeure',sect:'auto'});
+  Object.assign(b,{titre:'Exemple – Trieurs pas d\u2019accord sur les bulles de peinture',client:'Client automobile',tags:'peinture, bulle, MSA attributs',
+    qqoqcp:{quoi:'Taux de rejet de 2 % à 9 % selon le trieur sur le même lot',qui:'Équipe de tri',ou:'Zone de tri B',quand:'Depuis le démarrage',comment:'Écart constaté au recontrôle',combien:'4 trieurs sur 6'},
+    ishikawa:{effet:'Jugements différents',main:'Formation inégale',matiere:'',methode:'Critère « bulle visible » flou',machine:'',milieu:'Éclairage hétérogène',mesure:'Pas de catalogue défauts'},
+    cause:'Critère d\u2019acceptation non défini (taille de bulle) et pas de pièces limites',actions:[{quoi:'Catalogue défauts avec pièces limites validé client',qui:'Qualité',quand:'2026-12-20',statut:'en cours'}],critere:'Accord inter-trieurs ≥ 90 % en MSA attributs'});
+  cases.push(a,b);persist();toast('2 exemples ajoutés');
+}
+
+/* ---------- Vue : réglages ---------- */
+function viewReglages(){
+  let size=0;try{size=(localStorage.getItem(KEY)||'').length}catch(e){}
+  const last=localStorage.getItem('bq-last-backup');
+  const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+  view.innerHTML=`<h1>Réglages</h1>
+  <div class="panel"><h3>Mes données</h3>
+    <p>${cases.length} analyse(s), ${Math.max(1,Math.round(size/1024))} Ko sur cet appareil. Dernière sauvegarde : <b>${last?frDate(last)+' à '+last.slice(11,16).replace(':','h')+' (UTC)':'jamais'}</b>.</p>
+    <p class="note">Les données restent sur cet appareil, rien ne part sur internet. Elles ne passent pas toutes seules du téléphone au PC : sauvegarde sur l'un, puis restaure sur l'autre (par mail, câble ou OneDrive).</p>
+    <div class="row"><button type="button" id="r-save">Sauvegarder (fichier)</button><label class="btn ghost" for="r-file">Restaurer une sauvegarde</label><input type="file" id="r-file" accept=".json,application/json" hidden>
+      <button type="button" class="ghost" id="r-csv">Exporter Excel (CSV)</button><button type="button" class="danger" id="r-wipe">Tout effacer</button></div>
+  </div>
+  <div class="panel"><h3>Apparence</h3><div class="field" style="max-width:260px"><label class="lbl" for="r-theme">Thème</label><select id="r-theme"><option value="">Automatique</option><option value="light">Clair</option><option value="dark">Sombre</option></select></div></div>
+  <div class="panel"><h3>Installer l'application ${standalone?'<span class="pill ok">Installée</span>':''}</h3>
+    <p class="lbl">Android (Chrome)</p><ol class="steps-install"><li>Ouvre l'adresse de l'app dans Chrome.</li><li>Menu ⋮, puis « Installer l'application » (ou « Ajouter à l'écran d'accueil »).</li></ol>
+    <p class="lbl">iPhone (Safari)</p><ol class="steps-install"><li>Ouvre l'adresse dans Safari.</li><li>Bouton Partager, puis « Sur l'écran d'accueil ».</li></ol>
+    <p class="lbl">PC (Chrome ou Edge)</p><ol class="steps-install"><li>Ouvre l'adresse.</li><li>Icône « Installer » à droite de la barre d'adresse.</li></ol>
+    <p class="note">Une fois installée et ouverte une fois, l'app fonctionne sans internet. Les mises à jour arrivent à la prochaine ouverture avec du réseau.</p></div>
+  <div class="panel"><h3>À propos</h3><p class="small">Boussole qualité, version ${VERSION}. Les suggestions de cas similaires comparent les mots et les critères de tes analyses enregistrées : ce n'est pas une IA, elles s'améliorent à mesure que ton historique grossit. Pour challenger une analyse (D4, cause racine), passe par Claude.</p></div>`;
+  $('r-theme').value=localStorage.getItem('bq-theme')||'';
+  $('r-theme').addEventListener('change',e=>{try{localStorage.setItem('bq-theme',e.target.value)}catch(x){}applyTheme()});
+  $('r-save').addEventListener('click',()=>{backup();setTimeout(viewReglages,300)});
+  $('r-csv').addEventListener('click',exportCSV);
+  $('r-file').addEventListener('change',e=>{if(e.target.files[0])restore(e.target.files[0])});
+  const w=$('r-wipe');
+  w.addEventListener('click',()=>{
+    if(w.dataset.armed){cases=[];persist();toast('Toutes les analyses ont été effacées');viewReglages();return}
+    w.dataset.armed='1';w.textContent=`Confirmer : effacer ${cases.length} analyse(s)`;setTimeout(()=>{if(w.isConnected){delete w.dataset.armed;w.textContent='Tout effacer'}},5000);
+  });
+}
+function applyTheme(){let t='';try{t=localStorage.getItem('bq-theme')||''}catch(e){}if(t)document.documentElement.dataset.theme=t;else delete document.documentElement.dataset.theme}
+
+/* ---------- Outils ---------- */
+let toastT;
+function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),2800)}
+function copy(txt){
+  const ok=()=>toast('Copié');
+  const fb=()=>{const t=document.createElement('textarea');t.value=txt;document.body.appendChild(t);t.select();let r=false;try{r=document.execCommand('copy')}catch(e){}t.remove();toast(r?'Copié':'Copie impossible ici')};
+  try{navigator.clipboard.writeText(txt).then(ok,fb)}catch(e){fb()}
+}
+
+/* ---------- Navigation ---------- */
+function leaveCase(){
+  if(cur&&!hasContent(cur)){cases=cases.filter(x=>x.id!==cur.id);persist()}
+  else if(cur){clearTimeout(saveT);persist()}
+  cur=null;
+}
+function route(){
+  const h=location.hash.slice(1)||'boussole';
+  leaveCase();
+  const fresh=view.cloneNode(false);view.replaceWith(fresh);view=fresh; // repart d'une vue sans écouteurs
+  let tab=h;
+  if(h==='nouveau'){const c=blankCase(getBState());cases.push(c);persist();history.replaceState(null,'','#cas-'+c.id);viewCase(c.id,true);tab='analyses'}
+  else if(h.startsWith('cas-')){viewCase(h.slice(4));tab='analyses'}
+  else if(h==='analyses')viewAnalyses();
+  else if(h==='reglages')viewReglages();
+  else {viewBoussole();tab='boussole'}
+  document.querySelectorAll('[data-tab]').forEach(a=>a.classList.toggle('on',a.dataset.tab===tab||(h==='nouveau'&&a.dataset.tab==='nouveau')));
+  window.scrollTo(0,0);
+}
+addEventListener('hashchange',route);
+addEventListener('beforeunload',()=>{if(cur){clearTimeout(saveT);persist()}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&cur){clearTimeout(saveT);persist()}});
+
+/* Réseau + mise à jour */
+const net=()=>{$('net').hidden=navigator.onLine};
+addEventListener('online',net);addEventListener('offline',net);net();
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')){
+  navigator.serviceWorker.register('sw.js').then(reg=>{
+    const show=()=>{$('update').hidden=false};
+    if(reg.waiting&&navigator.serviceWorker.controller)show();
+    reg.addEventListener('updatefound',()=>{const w=reg.installing;w&&w.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller)show()})});
+    $('reload').addEventListener('click',()=>{(reg.waiting||reg.installing)?.postMessage('skip')});
+    let done=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!done){done=true;location.reload()}});
+  }).catch(()=>{});
+}
+applyTheme();
+route();
+}
