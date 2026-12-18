@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mode d'emploi – Boussole qualité</title>
+<meta name="claude:search" content="Mode d'emploi illustré d'une application de résolution de problèmes qualité : choisir le bon cadre (8D, QRQC, DMAIC, A3), remplir une analyse D1 à D8 pas à pas sur un exemple de circuit imprimé, retrouver les cas similaires, exporter et sauvegarder. Captures d'écran de téléphone et liste de tests à cocher.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f151b);--soft:light-dark(#f3f5f7,#18212a);--ink:light-dark(#17212b,#e6ecf2);--muted:light-dark(#5b6876,#98a6b4);--line:light-dark(#d9dfe6,#2b3743);--ac:light-dark(#0d5c8c,#5fb0e6);--acs:light-dark(#e3eef6,#16324a);--ok:light-dark(#2f7d4f,#7fd3a0);--oks:light-dark(#e4f2ea,#173326);--wa:light-dark(#9a6200,#f2c46b);--was:light-dark(#fbf0d9,#3a2d12)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Segoe UI",system-ui,-apple-system,Roboto,sans-serif;overflow-x:clip}
+html{scroll-padding-top:72px}
+.hero{background:#0d5c8c;color:#fff;padding:calc(env(safe-area-inset-top,0px) + 32px) max(16px,env(safe-area-inset-right,0px)) 32px max(16px,env(safe-area-inset-left,0px))}
+.in{max-width:1080px;margin:0 auto}
+.hero h1{font-size:clamp(32px,6vw,48px);line-height:1.05;margin:0 0 10px;font-weight:800}
+.hero p{max-width:62ch;margin:0 0 16px;opacity:.92}
+.hero a.btn{display:inline-flex;align-items:center;min-height:44px;padding:10px 16px;border-radius:8px;background:#fff;color:#0d5c8c;font-weight:700;text-decoration:none}
+.hero .url{display:block;margin-top:10px;font-size:14px;opacity:.85;overflow-wrap:anywhere}
+nav.toc{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+nav.toc .in{display:flex;gap:4px;overflow-x:auto;padding:6px max(16px,env(safe-area-inset-left,0px))}
+nav.toc a{flex:none;color:var(--ac);text-decoration:none;font-weight:600;font-size:14px;padding:8px 10px;border-radius:6px;white-space:nowrap}
+nav.toc a:hover{background:var(--acs)}
+@media(max-width:900px){nav.toc{position:static}}
+main .in{padding:0 max(16px,env(safe-area-inset-right,0px)) 48px max(16px,env(safe-area-inset-left,0px))}
+section{padding-top:36px}
+h2{font-size:clamp(24px,4vw,32px);line-height:1.1;margin:0 0 6px;font-weight:800}
+h2+p{color:var(--muted);margin:0 0 20px;max-width:70ch}
+.step{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,340px);gap:16px 28px;align-items:start;padding:20px 0;border-top:1px solid var(--line)}
+.step.wide{grid-template-columns:minmax(0,1fr) minmax(0,420px)}
+@media(max-width:760px){.step,.step.wide{grid-template-columns:minmax(0,1fr)}}
+.step h3{margin:0 0 8px;font-size:19px;display:flex;gap:10px;align-items:baseline}
+.n{flex:none;display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--ac);color:var(--bg);font-weight:800;font-size:15px}
+.step ol,.step ul{margin:0 0 10px;padding-left:20px;display:flex;flex-direction:column;gap:5px}
+.see{background:var(--oks);border-radius:8px;padding:10px 12px;font-size:15px;margin-top:8px}
+.see b{color:var(--ok)}
+.tip{background:var(--was);border-radius:8px;padding:10px 12px;font-size:15px;margin-top:8px}
+.tip b{color:var(--wa)}
+figure{margin:0;justify-self:center;width:100%;max-width:340px}
+.step.wide figure{max-width:420px}
+figure img{width:100%;height:auto;display:block;border:1px solid var(--line);border-radius:14px;background:var(--soft)}
+figcaption{font-size:13px;color:var(--muted);margin-top:6px;text-align:center}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.ex{background:var(--acs);border-radius:10px;padding:14px 16px;margin:0 0 16px}
+.ex b{color:var(--ac)}
+kbd{font:inherit;font-weight:700;background:var(--soft);border:1px solid var(--line);border-radius:5px;padding:0 6px;white-space:nowrap}
+.tests{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.t{display:grid;grid-template-columns:28px minmax(0,1fr);gap:10px;align-items:start;background:var(--soft);border-radius:10px;padding:12px 14px}
+.t input{width:22px;height:22px;margin:2px 0 0;accent-color:var(--ac)}
+.t p{margin:0}
+.t .r{font-size:15px;color:var(--muted);margin-top:4px}
+.t .r b{color:var(--ok)}
+.t.done{opacity:.6}
+.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px;font-weight:600}
+.bar button{font:inherit;font-weight:600;min-height:44px;padding:8px 14px;border-radius:8px;border:1px solid var(--ac);background:transparent;color:var(--ac);cursor:pointer}
+.meter{flex:1 1 160px;height:10px;background:var(--acs);border-radius:5px;overflow:hidden}
+.meter span{display:block;height:100%;background:var(--ac);width:0}
+a{color:var(--ac)}
+footer{color:var(--muted);font-size:14px;padding-top:28px}
+</style>
+</head>
+<body>
+<header class="hero"><div class="in">
+  <h1>Boussole qualité : le mode d'emploi</h1>
+  <p>En 20 minutes, tu fais le tour de l'app sur un vrai cas : un défaut d'interconnexion sur un circuit imprimé RF 8 couches, pour un donneur d'ordre de la défense. Chaque étape dit quoi toucher et ce que tu dois voir. Termine par la liste de tests à cocher.</p>
+  <a class="btn" href="../#boussole">← Retour à l'app</a>
+</div></header>
+
+<nav class="toc" aria-label="Sections"><div class="in">
+  <a href="#reperes">1. Repères</a><a href="#boussole">2. Choisir l'outil</a><a href="#exemples">3. Exemples</a><a href="#analyse">4. Remplir une analyse</a><a href="#cloture">5. Clôturer et exporter</a><a href="#claude">Claude</a><a href="#retrouver">6. Retrouver</a><a href="#sauvegarde">7. Sauvegarder</a><a href="#tests">8. Tests à cocher</a>
+</div></nav>
+
+<main><div class="in">
+
+<section id="reperes">
+  <h2>1. Les repères</h2>
+  <p>Quatre boutons en bas de l'écran sur téléphone, trois onglets en haut sur PC.</p>
+  <div class="step">
+    <div>
+      <ul>
+        <li><b>Boussole</b> : tu décris la situation, l'app te dit quel cadre utiliser (8D, QRQC, DMAIC, A3…) et te donne le plan d'action.</li>
+        <li><b>Analyses</b> : la liste de tes analyses, avec la recherche et les statistiques.</li>
+        <li><b>Nouvelle</b> (le +) : crée une analyse à partir des critères de la Boussole.</li>
+        <li><b>Réglages</b> : sauvegarde, restauration, export Excel, thème clair ou sombre.</li>
+      </ul>
+      <div class="tip"><b>À savoir.</b> Tout est enregistré automatiquement, sur l'appareil seulement. Il n'y a pas de bouton « Enregistrer ».</div>
+    </div>
+    <figure><img src="img/01-accueil.jpg" alt="Écran d'accueil de la Boussole : titre, critères de situation et barre de navigation en bas" loading="lazy"><figcaption>L'écran d'accueil sur téléphone</figcaption></figure>
+  </div>
+</section>
+
+<section id="boussole">
+  <h2>2. Choisir le bon outil</h2>
+  <p>Exemple : un défaut vu en interne, mineur, pour la première fois, avec une cause évidente. Le secteur est Défense par défaut ; Spatial, Ferroviaire, Aéronautique, Automobile et Autre sont aussi proposés.</p>
+  <div class="step">
+    <div>
+      <h3><span class="n">1</span>Décris la situation</h3>
+      <ol>
+        <li>Onglet <kbd>Boussole</kbd>.</li>
+        <li>Touche <kbd>Défaut vu en interne</kbd>, puis <kbd>Mineure</kbd>, <kbd>Première fois</kbd> et <kbd>Évidente</kbd>.</li>
+      </ol>
+      <div class="tip"><b>Astuce.</b> Les critères changent selon la situation : pour « Présenter à la direction », seules les données comptent.</div>
+    </div>
+    <figure><img src="img/02-criteres.jpg" alt="Critères sélectionnés : défaut vu en interne, mineure, première fois, évidente" loading="lazy"><figcaption>Les critères cochés apparaissent en bleu</figcaption></figure>
+  </div>
+  <div class="step">
+    <div>
+      <h3><span class="n">2</span>Lis le verdict</h3>
+      <p>Le bloc bleu « Cadre recommandé » se met à jour tout de suite.</p>
+      <div class="see"><b>Tu dois voir :</b> « QRQC », avec la raison : première apparition, gravité mineure, escalade en 8D si le défaut revient.</div>
+    </div>
+    <figure><img src="img/03-verdict-qrqc.jpg" alt="Cadre recommandé : QRQC, avec l'explication" loading="lazy"><figcaption>Le cadre recommandé et sa justification</figcaption></figure>
+  </div>
+  <div class="step">
+    <div>
+      <h3><span class="n">3</span>Suis le plan d'action</h3>
+      <p>Sous le verdict, le plan est découpé en phases numérotées, chacune avec un délai indicatif. Chaque outil porte une étiquette qui dit qui le pilote :</p>
+      <ul><li><b>Op</b> : opérateur ou trieur</li><li><b>Tech</b> : technicien ou ingénieur</li><li><b>Mgr</b> : responsable</li></ul>
+      <p>Plus bas : les pièges à éviter et les exigences normatives du secteur, marquées « Vérifié » (avec un lien vers la source) ou « Non vérifié ». En défense, avec un contrôle visuel, l'IPC-A-610 apparaît pour les critères d'acceptation des cartes électroniques.</p>
+      <div class="tip"><b>Pour partager.</b> <kbd>Copier le plan</kbd> le met en texte, prêt à coller dans un mail ou un compte rendu.</div>
+    </div>
+    <figure><img src="img/04-plan.jpg" alt="Plan d'action en phases numérotées avec les étiquettes Op, Tech, Mgr" loading="lazy"><figcaption>Le plan d'action, phase par phase</figcaption></figure>
+  </div>
+</section>
+
+<section id="exemples">
+  <h2>3. Charger les exemples</h2>
+  <p>Pour tester les suggestions de cas similaires, il faut un historique. Trois exemples sont fournis, tous sur des cartes électroniques de défense : fissures d'angle sur trous métallisés (clos), arrachement du substrat aux lamages et contrôleurs pas d'accord sur les joints brasés.</p>
+  <div class="step wide">
+    <div>
+      <h3><span class="n">4</span>Ajoute les 3 exemples</h3>
+      <ol><li>Onglet <kbd>Analyses</kbd>.</li><li>Touche <kbd>Charger 3 exemples</kbd>. Le bouton n'apparaît que si la liste est vide.</li></ol>
+      <div class="see"><b>Tu dois voir :</b> 3 analyses (2 ouvertes, 1 close), 1 action en retard, et le bloc « Ce que disent tes analyses » avec les familles Ishikawa les plus citées.</div>
+      <div class="tip"><b>Ensuite.</b> Les exemples s'appellent « Exemple – … ». Supprime-les quand tu as fini tes tests (bouton <kbd>Supprimer</kbd> dans la fiche).</div>
+    </div>
+    <div class="pair">
+      <figure><img src="img/05-analyses-vide.jpg" alt="Liste vide avec les boutons Créer la première et Charger 2 exemples" loading="lazy"><figcaption>Avant</figcaption></figure>
+      <figure><img src="img/06-analyses-exemples.jpg" alt="Liste avec 3 analyses et les statistiques" loading="lazy"><figcaption>Après</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section id="analyse">
+  <h2>4. Remplir une analyse, pas à pas</h2>
+  <p>Le cas fil rouge, à saisir tel quel pour tester.</p>
+  <div class="ex"><b>Le cas :</b> le donneur d'ordre lit les coupes d'un lot de circuits imprimés RF 8 couches. Après 3 chocs thermiques à 287 °C, 4 coupes sur 8 montrent un défaut d'interconnexion (ICD) de 50 à 100 % entre les couches internes et le fût des trous métallisés. Cas pédagogique inspiré de défauts réels, chiffres inventés.</div>
+
+  <div class="step">
+    <div>
+      <h3><span class="n">5</span>Repère les cas similaires</h3>
+      <ol><li>Onglet <kbd>Boussole</kbd>, puis <kbd>Revenir à l'exemple</kbd> (réclamation client, majeure, déjà vu, défense).</li><li>Touche <kbd>Mesures (cotes)</kbd> et <kbd>Instrument de mesure</kbd> : on lit des coupes au microscope.</li><li>Dans « Contexte en une phrase », écris : <i>Défaut d'interconnexion (ICD) sur trous métallisés après chocs thermiques</i>.</li></ol>
+      <div class="see"><b>Tu dois voir :</b> l'exemple « Fissures d'angle sur trous métallisés » remonter dans « Cas similaires », avec son pourcentage de proximité, sa cause racine, ses actions et le résultat obtenu.</div>
+      <div class="tip"><b>Comment ça marche.</b> L'app compare les mots et les critères avec ton historique. Ce n'est pas une IA : plus tu enregistres d'analyses, plus les suggestions sont justes.</div>
+    </div>
+    <figure><img src="img/07-similaires.jpg" alt="Cas similaire trouvé à 49 % avec cause racine et actions" loading="lazy"><figcaption>Le cas passé qui ressemble</figcaption></figure>
+  </div>
+
+  <div class="step">
+    <div>
+      <h3><span class="n">6</span>Crée l'analyse et remplis l'en-tête</h3>
+      <ol><li>Touche <kbd>Créer une analyse avec ce plan</kbd>. Le contexte est recopié dans « Quoi ».</li>
+        <li>Titre : <i>ICD couches internes – PCB RF 8 couches</i></li>
+        <li>Client : <i>Donneur d'ordre défense</i> · Référence : <i>REC-0042</i></li>
+        <li>Mots-clés : <i>PCB, trou métallisé, ICD, chocs thermiques</i></li></ol>
+      <div class="see"><b>Tu dois voir :</b> « Cadre : 8D » en bas de l'en-tête et « Enregistré » en bas à droite.</div>
+      <div class="tip"><b>Les mots-clés comptent :</b> ils servent à la recherche et aux statistiques. Mets toujours le défaut, le produit et le procédé.</div>
+    </div>
+    <figure><img src="img/08-entete.jpg" alt="En-tête de l'analyse rempli : titre, client, référence, date, statut, mots-clés" loading="lazy"><figcaption>L'en-tête de la fiche</figcaption></figure>
+  </div>
+
+  <div class="step">
+    <div>
+      <h3><span class="n">7</span>Ouvre les sections D1 à D8</h3>
+      <p>Chaque section se déplie en touchant son titre. Le point devant le titre devient <b style="color:var(--ok)">vert</b> dès qu'elle contient quelque chose : tu vois d'un coup d'œil ce qui reste à faire.</p>
+      <p><b>D2, description :</b> remplis le QQOQCP avec des faits, sans cause.</p>
+      <ul><li>Quoi : <i>ICD entre le cuivre des couches internes 2 à 7 et le fût des trous métallisés</i></li><li>Où : <i>Séquences 1-4 et 1-8 GND, panneaux 2 et 3</i></li><li>Combien : <i>ICD de 50 à 100 % sur 4 coupes sur 8</i></li>
+        <li>Est / N'est pas : <i>EST après chocs thermiques, sur les panneaux 2 et 3. N'EST PAS sur les coupes sans chocs, ni sur les panneaux 1 et 4.</i></li></ul>
+      <div class="tip"><b>Pourquoi le « Est / N'est pas » ?</b> C'est souvent lui qui oriente l'enquête : ici, le défaut n'apparaît qu'après chocs thermiques et sur certains panneaux, ce qui pointe vers le procédé de fabrication du fournisseur.</div>
+    </div>
+    <figure><img src="img/10-d2.jpg" alt="Section D2 dépliée avec le QQOQCP rempli" loading="lazy"><figcaption>D2 : décrire le problème en faits</figcaption></figure>
+  </div>
+
+  <div class="step">
+    <div>
+      <h3><span class="n">8</span>D3, endiguement</h3>
+      <p>Note ce qui protège le client tout de suite, avec les quantités : <i>Lot bloqué en réception. Lecture d'une 2e rangée de coupons sur les panneaux 1 et 4. Aucune carte livrée en production.</i></p>
+    </div>
+    <figure><img src="img/11-d3.jpg" alt="Section D3 endiguement remplie" loading="lazy"><figcaption>D3 : sécuriser le client</figcaption></figure>
+  </div>
+
+  <div class="step">
+    <div>
+      <h3><span class="n">9</span>D4, Ishikawa</h3>
+      <p>Écris l'effet, puis les causes possibles dans les 6 familles, <b>une par ligne</b>. Laisse vide une famille sans piste.</p>
+      <ul><li>Matière : <i>Résine du stratifié étalée dans les trous au perçage</i></li><li>Méthode : <i>Nettoyage des trous (désmear) insuffisant</i></li><li>Machine : <i>Forets usés : perçage qui chauffe et étale la résine</i></li><li>Mesure : <i>Coupes fournisseur lues sans chocs thermiques</i></li></ul>
+      <div class="tip"><b>À savoir.</b> Ces familles alimentent le graphique « Familles Ishikawa les plus citées » de la liste. Avec le temps, il montre où tes problèmes naissent le plus souvent.</div>
+    </div>
+    <figure><img src="img/12-ishikawa.jpg" alt="Section Ishikawa avec l'effet et les 6M" loading="lazy"><figcaption>D4 : les causes possibles en 6M</figcaption></figure>
+  </div>
+
+  <div class="step">
+    <div>
+      <h3><span class="n">10</span>D4, 5 Pourquoi sur deux chaînes</h3>
+      <p>La colonne de gauche explique pourquoi le défaut est <b>apparu</b>. Celle de droite explique pourquoi il n'a <b>pas été détecté</b>. Arrête-toi quand tu tiens une cause sur laquelle tu peux agir : inutile de remplir les 5 lignes.</p>
+      <ul><li>Apparition : le cuivre interne n'adhère pas au fût, puis un film de résine reste sur le cuivre, puis le désmear ne l'a pas retiré, puis le bain était hors fenêtre de concentration, et enfin il n'est pas analysé à fréquence fixe.</li><li>Non-détection : le défaut n'apparaît qu'après chocs, puis les coupes du fournisseur sont lues sans chocs, et enfin son plan de surveillance ne l'exige pas.</li></ul>
+    </div>
+    <figure><img src="img/13-5pourquoi.jpg" alt="Deux chaînes de 5 pourquoi : apparition et non-détection" loading="lazy"><figcaption>D4 : deux chaînes de pourquoi</figcaption></figure>
+  </div>
+
+  <div class="step">
+    <div>
+      <h3><span class="n">11</span>D4, cause racine et preuve</h3>
+      <p>Écris la cause retenue, puis <b>la preuve</b> : démontrer plutôt que supposer.</p>
+      <ul><li>Cause : <i>Bain de désmear du fournisseur hors fenêtre de concentration, faute de suivi analytique : film de résine resté sur le cuivre interne</i></li><li>Preuve : <i>Panneau refait avec bain recalé : ICD 0 % sur 8 coupes après 3 chocs thermiques, contre 50 à 100 % sur 4 coupes sur 8 avant.</i></li></ul>
+      <div class="tip"><b>Pourquoi c'est important :</b> la cause racine est ce que l'app montre en premier quand ce cas ressortira comme « similaire » plus tard.</div>
+    </div>
+    <figure><img src="img/14-cause.jpg" alt="Cause racine et preuve remplies" loading="lazy"><figcaption>D4 : la cause démontrée</figcaption></figure>
+  </div>
+
+  <div class="step">
+    <div>
+      <h3><span class="n">12</span>D5, actions</h3>
+      <ol><li>Action 1 : <i>8D fournisseur : suivi analytique du bain de désmear, fréquence et seuils</i>, qui : <i>Qualité fournisseurs</i>, une échéance, statut <kbd>en cours</kbd>.</li>
+        <li>Touche <kbd>Ajouter une action</kbd> pour l'action 2 : <i>Coupes après 3 chocs thermiques exigées avant chaque livraison</i>, qui : <i>Fournisseur</i>.</li></ol>
+      <div class="see"><b>À tester :</b> mets une échéance déjà passée et laisse le statut sur « à faire ». Le compteur « actions en retard » de la liste augmente de 1.</div>
+    </div>
+    <figure><img src="img/15-actions.jpg" alt="Deux actions avec responsable, échéance et statut" loading="lazy"><figcaption>D5 : qui fait quoi, pour quand</figcaption></figure>
+  </div>
+
+  <div class="step">
+    <div>
+      <h3><span class="n">13</span>D6, efficacité</h3>
+      <p>Fixe le critère de clôture <b>avant</b> de mesurer : <i>ICD 0 % sur les coupes de 3 lots consécutifs, après chocs thermiques</i>. Tu rempliras « Résultat constaté » à la fin de la période.</p>
+      <p>Complète ensuite D7 (standards mis à jour, leçons apprises) et D8 (commentaire de clôture) de la même façon.</p>
+    </div>
+    <figure><img src="img/16-efficacite.jpg" alt="Section efficacité avec le critère de clôture" loading="lazy"><figcaption>D6 : la preuve que ça ne revient pas</figcaption></figure>
+  </div>
+</section>
+
+<section id="cloture">
+  <h2>5. Clôturer et exporter</h2>
+  <p>Quand le résultat est atteint.</p>
+  <div class="step">
+    <div>
+      <h3><span class="n">14</span>Passe le statut à « Clos »</h3>
+      <p>Dans l'en-tête, choisis <kbd>Clos</kbd>. L'étiquette en haut passe au vert et la date de clôture (D8) se remplit avec la date du jour.</p>
+    </div>
+    <figure><img src="img/18-statut.jpg" alt="En-tête avec le statut Clos" loading="lazy"><figcaption>Le statut dans l'en-tête</figcaption></figure>
+  </div>
+  <div class="step">
+    <div>
+      <h3><span class="n">15</span>La barre d'outils de la fiche</h3>
+      <ul><li><kbd>PDF</kbd> : ouvre l'impression. Choisis « Enregistrer au format PDF » pour l'envoyer au client.</li>
+        <li><kbd>Copier</kbd> : toute la fiche en texte, à coller dans un mail ou dans le formulaire 8D du donneur d'ordre.</li>
+        <li><kbd>Partager</kbd> : sur téléphone, envoie la fiche par mail, Teams, WhatsApp…</li>
+        <li><kbd>Supprimer</kbd> : demande une confirmation, il faut toucher une seconde fois.</li></ul>
+      <div class="tip"><b>Bon à savoir.</b> Une fiche créée puis laissée vide est effacée toute seule quand tu la quittes.</div>
+    </div>
+    <figure><img src="img/17-barre.jpg" alt="Barre d'outils : PDF, Copier, Partager, Supprimer" loading="lazy"><figcaption>Toujours visible en bas de la fiche</figcaption></figure>
+  </div>
+</section>
+
+<section id="claude">
+  <h2>Demander à Claude</h2>
+  <p>Pour faire challenger une analyse, la Boussole passe la main à l'app Claude, sur ton abonnement. Il faut internet.</p>
+  <div class="step">
+    <div>
+      <h3><span class="n">16</span>Envoie la fiche avec une consigne</h3>
+      <ol><li>En bas de la fiche, bloc <kbd>Demander à Claude</kbd>.</li>
+        <li>Choisis ce que tu veux : challenger la cause racine, vérifier les actions, relire tout le 8D, trouver d'autres causes, rédiger la réponse au client ou lister les normes.</li>
+        <li>Ajoute une précision si besoin, puis touche <kbd>Copier et ouvrir Claude</kbd>.</li></ol>
+      <div class="see"><b>Tu dois voir :</b> Claude s'ouvre avec ta consigne et la fiche. Si le texte n'apparaît pas, colle-le : il est déjà copié.</div>
+      <div class="tip"><b>Confidentialité.</b> « Retirer le client et la référence » est coché par défaut. Le reste de la fiche part chez Anthropic : pour des données de défense, vérifie ce que ton entreprise autorise.</div>
+    </div>
+    <figure><img src="img/22-claude.jpg" alt="Bloc Demander à Claude : choix de la consigne, précision, case d'anonymisation, bouton" loading="lazy"><figcaption>Le bloc en bas de la fiche</figcaption></figure>
+  </div>
+</section>
+
+<section id="retrouver">
+  <h2>6. Retrouver une analyse</h2>
+  <p>La recherche fouille tout le contenu, pas seulement les titres.</p>
+  <div class="step wide">
+    <div>
+      <h3><span class="n">17</span>Cherche par mot</h3>
+      <ol><li>Onglet <kbd>Analyses</kbd>.</li><li>Tape <i>desmear</i> dans la recherche.</li></ol>
+      <div class="see"><b>Tu dois voir :</b> une seule analyse, « ICD couches internes », alors que le mot n'est ni dans le titre ni dans les mots-clés : il est dans l'Ishikawa et la cause racine.</div>
+      <p>Le menu à droite filtre par statut : tous, ouverts ou clos. Les accents et les majuscules sont ignorés.</p>
+    </div>
+    <div class="pair">
+      <figure><img src="img/19-recherche.jpg" alt="Recherche du mot desmear : un résultat" loading="lazy"><figcaption>Recherche « desmear »</figcaption></figure>
+      <figure><img src="img/20-liste.jpg" alt="Liste complète avec statistiques" loading="lazy"><figcaption>La liste et ses chiffres</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section id="sauvegarde">
+  <h2>7. Sauvegarder, passer du téléphone au PC</h2>
+  <p>Les données ne se synchronisent pas toutes seules entre appareils.</p>
+  <div class="step">
+    <div>
+      <h3><span class="n">18</span>Sauvegarde, puis restaure sur l'autre appareil</h3>
+      <ol><li>Sur le téléphone : <kbd>Réglages</kbd> puis <kbd>Sauvegarder (fichier)</kbd>. Envoie le fichier .json par mail, ou dépose-le sur OneDrive.</li>
+        <li>Sur le PC : <kbd>Réglages</kbd> puis <kbd>Restaurer une sauvegarde</kbd>, et choisis ce fichier.</li></ol>
+      <div class="see"><b>Tu dois voir :</b> un message du type « 3 analyse(s) ajoutée(s), 0 mise(s) à jour ». Si une analyse existe des deux côtés, la version la plus récente est gardée.</div>
+      <div class="tip"><b>Conseil.</b> Une sauvegarde par semaine. Si tu désinstalles l'app ou vides les données du navigateur, tes analyses sont perdues sans sauvegarde.</div>
+      <p><kbd>Exporter Excel (CSV)</kbd> donne une ligne par analyse, pour un tableau de suivi ou une revue de direction.</p>
+    </div>
+    <figure><img src="img/21-reglages.jpg" alt="Écran Réglages : sauvegarder, restaurer, exporter Excel" loading="lazy"><figcaption>L'écran Réglages</figcaption></figure>
+  </div>
+</section>
+
+<section id="tests">
+  <h2>8. Tests à cocher</h2>
+  <p>Fais-les dans l'ordre. Tes coches sont gardées sur cet appareil. Si l'app affiche encore les anciens secteurs, touche « Mettre à jour » dans le bandeau ou rouvre-la avec internet.</p>
+  <div class="tests" id="tlist"></div>
+  <div class="bar"><span id="cnt">0 / 0</span><span class="meter"><span id="met"></span></span><button type="button" id="rst">Tout décocher</button></div>
+</section>
+
+<footer>Si un test ne donne pas le résultat attendu, dis-moi lequel et ce que tu vois : je corrige l'app. Les données saisies pendant les tests restent sur ton appareil.</footer>
+</div></main>
+
+<script>
+{
+const T=[
+ ["Boussole : Défaut vu en interne + Mineure + Première fois + Évidente","Cadre : <b>QRQC</b>"],
+ ["Boussole : Défaut vu en interne + Majeure + Première fois + Quelques pistes","Cadre : <b>QRQC, puis 8D si besoin</b>"],
+ ["Boussole : Réclamation client + Défense + Visuel","Cadre : <b>8D</b> ; références <b>IPC-A-610J</b> et <b>EN 9100</b> marquées « Vérifié »"],
+ ["Boussole : Trieurs pas d'accord + Spatial","Cadre : <b>Qualification des contrôleurs</b> ; référence <b>ECSS-Q-ST-70-61C</b> marquée « Vérifié »"],
+ ["Boussole : Nouveau produit / process + Défense","Cadre : <b>Planification qualité + FAI</b> ; EN 9100 § 8.5.1.3 marquée « Vérifié »"],
+ ["Boussole : Nouveau produit / process + Ferroviaire","Cadre : <b>Planification qualité + FAI</b> ; référence <b>ISO 22163</b>"],
+ ["Boussole : Cote qui dérive + Sécurité / réglementaire","Cadre : <b>8D piloté par la donnée</b>"],
+ ["Boussole : Problème chronique + Mesures (cotes) + Inconnue","Cadre : <b>DMAIC (Six Sigma)</b>"],
+ ["Boussole : Présenter à la direction","Cadre : <b>A3</b>, et seul le critère « Données disponibles » reste affiché"],
+ ["Analyses : Charger 3 exemples","<b>3 analyses</b>, 2 ouvertes, 1 close, et le bloc « Ce que disent tes analyses »"],
+ ["Boussole : contexte « Défaut d'interconnexion (ICD) sur trous métallisés après chocs thermiques »","L'exemple <b>« Fissures d'angle sur trous métallisés »</b> apparaît dans les cas similaires"],
+ ["Créer l'analyse « ICD couches internes » (étapes 6 à 13)","Points <b>verts</b> sur les sections remplies, « Enregistré » en bas"],
+ ["Action avec une échéance passée et le statut « à faire »","Le compteur <b>« actions en retard »</b> augmente de 1"],
+ ["Analyses : rechercher « desmear »","<b>1 seul résultat</b> : ICD couches internes"],
+ ["Fiche : toucher Nouvelle (+), puis revenir à la liste sans rien saisir","<b>Aucune fiche vide</b> n'est ajoutée à la liste"],
+ ["Fiche : PDF, puis « Enregistrer au format PDF »","Un PDF lisible, de D1 à D8"],
+ ["Fiche : Demander à Claude, « Challenger ma cause racine (D4) »","Claude s'ouvre avec la consigne et la fiche, <b>sans le client ni la référence</b> (sinon, coller)"],
+ ["Mode avion : fermer l'app, puis la rouvrir","L'app s'ouvre, le badge <b>« Hors ligne »</b> s'affiche, les analyses sont là"],
+ ["Réglages : Sauvegarder sur le téléphone, Restaurer sur le PC","Les <b>mêmes analyses</b> sur les deux appareils"],
+ ["Supprimer les 3 exemples","Elles disparaissent de la liste (deux appuis sur Supprimer)"]
+];
+const K='bq-guide-tests-v2';let done={};try{done=JSON.parse(localStorage.getItem(K)||'{}')}catch(e){}
+const box=document.getElementById("tlist");
+box.innerHTML=T.map(([a,r],i)=>`<label class="t" for="t${i}"><input type="checkbox" id="t${i}"><span><p><b>${i+1}.</b> ${a}</p><p class="r">Attendu : ${r}</p></span></label>`).join('');
+const upd=()=>{let n=0;T.forEach((_,i)=>{const c=document.getElementById('t'+i);c.closest('.t').classList.toggle('done',c.checked);if(c.checked)n++});
+  document.getElementById('cnt').textContent=`${n} / ${T.length} tests`;document.getElementById('met').style.width=(n/T.length*100)+'%'};
+T.forEach((_,i)=>{const c=document.getElementById('t'+i);c.checked=!!done[i];c.addEventListener('change',()=>{done[i]=c.checked;try{localStorage.setItem(K,JSON.stringify(done))}catch(e){}upd()})});
+document.getElementById('rst').addEventListener('click',()=>{done={};try{localStorage.removeItem(K)}catch(e){}T.forEach((_,i)=>document.getElementById('t'+i).checked=false);upd()});
+upd();
+addEventListener('claude:export',e=>e.detail.setRows("#tlist",T.map(([a,r],i)=>({'Test':`${i+1}. ${a}`,'Attendu':r.replace(/<[^>]+>/g,''),'Fait':document.getElementById('t'+i).checked?'oui':'non'}))));
+}
+</script>
+</body>
+</html>

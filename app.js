@@ -2,7 +2,7 @@
    Données : localStorage de l'appareil ('bq-cases' = analyses, 'boussole-state' = dernière saisie de la boussole).
    Rien n'est envoyé sur internet. */
 {
-const VERSION='1.2.0';
+const VERSION='1.3.0';
 const $=id=>document.getElementById(id);
 let view=$('view');
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -417,6 +417,7 @@ function viewReglages(){
     <p class="lbl">iPhone (Safari)</p><ol class="steps-install"><li>Ouvre l'adresse dans Safari.</li><li>Bouton Partager, puis « Sur l'écran d'accueil ».</li></ol>
     <p class="lbl">PC (Chrome ou Edge)</p><ol class="steps-install"><li>Ouvre l'adresse.</li><li>Icône « Installer » à droite de la barre d'adresse.</li></ol>
     <p class="note">Une fois installée et ouverte une fois, l'app fonctionne sans internet. Les mises à jour arrivent à la prochaine ouverture avec du réseau.</p></div>
+  <div class="panel"><h3>Mode d'emploi</h3><p>Pas à pas illustré, avec un exemple complet et des tests à cocher. Disponible aussi hors ligne.</p><div class="row"><a class="btn" href="aide/">Ouvrir le mode d'emploi</a></div></div>
   <div class="panel"><h3>À propos</h3><p class="small">Boussole qualité, version ${VERSION}. Les suggestions de cas similaires comparent les mots et les critères de tes analyses enregistrées : ce n'est pas une IA, elles s'améliorent à mesure que ton historique grossit. Pour challenger une analyse (D4, cause racine), passe par Claude.</p></div>`;
   $('r-theme').value=localStorage.getItem('bq-theme')||'';
   $('r-theme').addEventListener('change',e=>{try{localStorage.setItem('bq-theme',e.target.value)}catch(x){}applyTheme()});

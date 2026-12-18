@@ -36,9 +36,12 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--f-body);
 .tabs a.on{background:rgba(255,255,255,.18);opacity:1}
 .net{font-size:.8rem;font-weight:600;background:rgba(0,0,0,.22);padding:3px 10px;border-radius:999px}
 .bottom{display:none}
+.help{display:none;flex:none;width:34px;height:34px;border-radius:50%;border:2px solid var(--accent-ink);color:var(--accent-ink);font-weight:800;text-decoration:none;place-items:center}
 @media (max-width:760px){
   .tabs{display:none}
   .net{margin-left:auto}
+  .help{display:grid;margin-left:auto}
+  .net:not([hidden])+.help{margin-left:8px}
   .bottom{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--surface);border-top:1px solid var(--line);padding:4px 4px calc(4px + var(--safe-b))}
   .bottom a{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0;font-size:.75rem;color:var(--muted);text-decoration:none;font-weight:600;min-height:52px}
   .bottom svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
