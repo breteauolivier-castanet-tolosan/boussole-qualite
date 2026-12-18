@@ -2,7 +2,7 @@
    Données : localStorage de l'appareil ('bq-cases' = analyses, 'boussole-state' = dernière saisie de la boussole).
    Rien n'est envoyé sur internet. */
 {
-const VERSION='1.0.0';
+const VERSION='1.1.0';
 const $=id=>document.getElementById(id);
 let view=$('view');
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -121,7 +121,7 @@ function viewBoussole(){
   <div class="grid">
     <section class="panel sticky" aria-label="Situation"><form id="bf" class="fields" style="grid-template-columns:minmax(0,1fr)" onsubmit="return false">
       ${chipsHTML('b-',st,SHOW[st.sit])}
-      <div class="field"><label class="lbl" for="b-ctx">Contexte en une phrase</label><textarea id="b-ctx" placeholder="Ex. : rayures sur pièces peintes, ligne 2, lot du 24/11">${esc(st.ctx)}</textarea></div>
+      <div class="field"><label class="lbl" for="b-ctx">Contexte en une phrase</label><textarea id="b-ctx" placeholder="Ex. : fissures sur trous métallisés, PCB 8 couches, lot du 24/11">${esc(st.ctx)}</textarea></div>
     </form></section>
     <section style="display:flex;flex-direction:column;gap:18px" aria-live="polite">
       <div class="row"><a class="btn" href="#nouveau">Créer une analyse avec ce plan</a><button type="button" class="ghost" id="b-copy">Copier le plan</button><button type="button" class="ghost" id="b-reset">Revenir à l'exemple</button></div>
@@ -166,7 +166,7 @@ function viewAnalyses(){
       <span class="pill ${c.statut==='clos'?'closed':'open'}">${c.statut==='clos'?'Clos':'Ouvert'}</span>
       <span class="me">${esc([c.cadre,c.client,c.reference,frDate(c.date)].filter(Boolean).join(' · '))}${c.cause?` · Cause : ${esc(c.cause.slice(0,90))}`:''}</span></a>`).join('')
       :cases.length?`<div class="empty">Aucune analyse ne correspond.</div>`
-      :`<div class="empty"><p>Aucune analyse pour l'instant.</p><p class="row" style="justify-content:center;margin-top:12px"><a class="btn" href="#nouveau">Créer la première</a><button type="button" class="ghost" id="l-demo">Charger 2 exemples</button></p></div>`;
+      :`<div class="empty"><p>Aucune analyse pour l'instant.</p><p class="row" style="justify-content:center;margin-top:12px"><a class="btn" href="#nouveau">Créer la première</a><button type="button" class="ghost" id="l-demo">Charger 3 exemples</button></p></div>`;
     const d=$('l-demo');if(d)d.addEventListener('click',()=>{loadDemo();viewAnalyses()});
   };
   $('l-q').addEventListener('input',e=>{listQ=e.target.value;draw()});
@@ -240,10 +240,10 @@ function viewCase(id,isNew){
   const openSet=new Set(isNew?['sit','d2']:[]);
   view.innerHTML=`<div class="row no-print" style="justify-content:space-between"><a href="#analyses">← Mes analyses</a><span class="pill ${c.statut==='clos'?'closed':'open'}" id="c-pill">${c.statut==='clos'?'Clos':'Ouvert'}</span></div>
   <div class="panel">
-    ${tx('titre','Titre de l\u2019analyse','Ex. : Rayures pièces peintes – réclamation client',c)}
+    ${tx('titre','Titre de l\u2019analyse','Ex. : Fissures trous métallisés – carte RF',c)}
     <div class="fields">${tx('client','Client','',c)}${tx('reference','Référence (n° réclamation, pièce…)','',c)}${tx('date','Date d\u2019ouverture','',c,'date')}
       <div class="field"><label class="lbl" for="f-statut">Statut</label><select id="f-statut" data-k="statut"><option value="ouvert">Ouvert</option><option value="clos">Clos</option></select></div></div>
-    ${tx('tags','Mots-clés (séparés par des virgules)','peinture, rayure, ligne 2',c)}
+    ${tx('tags','Mots-clés (séparés par des virgules)','PCB, trou métallisé, coupe',c)}
     <p class="small muted">Cadre : <b id="c-cadre">${esc(c.cadre)}</b></p>
   </div>
   <div class="panel"><h3>Cas similaires dans ton historique</h3><div id="c-sim"></div></div>
@@ -342,21 +342,32 @@ function restore(file){
   r.readAsText(file);
 }
 function loadDemo(){
-  const a=blankCase({sit:'reclamation',grav:'majeure',rec:'deja',cause:'pistes',data:'comptage',ctrl:'visuel',sect:'auto'});
-  Object.assign(a,{titre:'Exemple – Rayures sur capots peints',client:'Client automobile',reference:'REC-0001',tags:'peinture, rayure, manutention',
-    qqoqcp:{quoi:'Rayures de 5 à 20 mm sur face visible de capots peints',qui:'Détecté par le client au montage',ou:'Ligne 2, après peinture',quand:'Lots de semaine 46, équipe de nuit surtout',comment:'Contrôle visuel client',combien:'37 pièces sur 1 200 (3 %)'},
-    endiguement:'Blocage stock interne et transit, tri 100 % chez le client : 1 200 triées, 41 rejetées.',
-    ishikawa:{effet:'Rayures face visible',main:'Nouveaux opérateurs de nuit',matiere:'',methode:'Pas de consigne de manutention',machine:'Bacs de transport sans intercalaire',milieu:'Éclairage faible en zone de contrôle',mesure:'Pas de pièce limite au poste'},
-    pq:{app:['Les pièces frottent entre elles','Les bacs n\u2019ont pas d\u2019intercalaires','Intercalaires retirés pour gagner de la place','Aucun standard de conditionnement',''],det:['Le contrôleur ne voit pas les rayures fines','Éclairage 300 lux au poste','Poste déplacé sans étude d\u2019éclairage','','']},
-    cause:'Bacs sans intercalaires : aucun standard de conditionnement après le déplacement de la ligne',preuve:'Essai sur 200 pièces : 0 rayure avec intercalaires, 7 sans.',
-    actions:[{quoi:'Bacs avec intercalaires mousse (Poka-Yoke : le bac ne ferme pas sans)',qui:'Méthodes',quand:'2026-12-05',statut:'fait'},{quoi:'Éclairage 1 000 lux au poste de contrôle',qui:'Maintenance',quand:'2026-12-10',statut:'fait'}],
-    critere:'Zéro rayure sur 4 semaines',resultat:'0 rayure sur 5 semaines (3 % avant)',statut:'clos',dateCloture:'2026-12-15',lecons:'Étendre les intercalaires aux lignes 1 et 3'});
-  const b=blankCase({sit:'desaccord',grav:'majeure',sect:'auto'});
-  Object.assign(b,{titre:'Exemple – Trieurs pas d\u2019accord sur les bulles de peinture',client:'Client automobile',tags:'peinture, bulle, MSA attributs',
-    qqoqcp:{quoi:'Taux de rejet de 2 % à 9 % selon le trieur sur le même lot',qui:'Équipe de tri',ou:'Zone de tri B',quand:'Depuis le démarrage',comment:'Écart constaté au recontrôle',combien:'4 trieurs sur 6'},
-    ishikawa:{effet:'Jugements différents',main:'Formation inégale',matiere:'',methode:'Critère « bulle visible » flou',machine:'',milieu:'Éclairage hétérogène',mesure:'Pas de catalogue défauts'},
-    cause:'Critère d\u2019acceptation non défini (taille de bulle) et pas de pièces limites',actions:[{quoi:'Catalogue défauts avec pièces limites validé client',qui:'Qualité',quand:'2026-12-20',statut:'en cours'}],critere:'Accord inter-trieurs ≥ 90 % en MSA attributs'});
-  cases.push(a,b);persist();toast('2 exemples ajoutés');
+  // Exemples pédagogiques anonymisés : cartes électroniques, secteur défense.
+  const a=blankCase({sit:'interne',grav:'majeure',rec:'deja',cause:'pistes',data:'mesures',ctrl:'mesure',sect:'defense'});
+  Object.assign(a,{titre:'Exemple – Fissures d\u2019angle (corner cracks) sur trous métallisés, PCB RF 8 couches',client:'Donneur d\u2019ordre défense',reference:'EX-PCB-01',tags:'PCB, trou métallisé, corner crack, coupe, métallisation, fournisseur',
+    equipe:'Pilote : qualité fournisseurs. Membres : laboratoire coupes, achats, fournisseur PCB (procédé de métallisation).',
+    qqoqcp:{quoi:'Fissures dans les angles de fin de séquence des trous métallisés borgnes (séquences 2-3, 1-4, 5-8), vues en coupe',qui:'Détecté au laboratoire lors de la lecture des coupes de réception',ou:'Coupes métallographiques des panneaux du lot, après 3 chocs thermiques à 287 °C',quand:'Plusieurs lots consécutifs du même fournisseur',comment:'Lecture des coupes au microscope ×50 et ×100',combien:'Fissure ≥ 50 % de l\u2019épaisseur sur 5 coupes sur 8'},
+    estpas:'EST dans les angles des trous borgnes. N\u2019EST PAS sur les trous traversants ni sur les coupes non soumises aux chocs thermiques.',
+    endiguement:'Lots bloqués. Mesure de l\u2019épaisseur résiduelle X sur chaque fissure ≥ 50 % : refus si X < 10 µm. Lecture d\u2019une 2e rangée de coupons en cas de doute.',
+    ishikawa:{effet:'Fissures d\u2019angle sur trous métallisés',main:'',matiere:'Ductilité du cuivre électrolytique insuffisante',methode:'Pas de suivi analytique de la concentration du bain de cuivre',machine:'',milieu:'Dilatation du stratifié pendant les chocs thermiques',mesure:'Lecture à ×50 seulement : fissures fines difficiles à voir'},
+    pq:{app:['Le cuivre se fissure dans les angles sous contrainte thermique','Le dépôt de cuivre est trop cassant','La concentration de brillanteur du bain est trop haute','Le bain n\u2019est pas analysé à fréquence fixe',''],det:['Le défaut n\u2019apparaît qu\u2019après chocs thermiques','Le fournisseur ne fait pas de coupe après chocs avant livraison','Son plan de surveillance ne l\u2019exige pas','','']},
+    cause:'Concentration de brillanteur du bain de cuivre électrolytique trop élevée chez le fournisseur : dépôt cassant dans les angles',
+    preuve:'Panneaux refaits avec bain recalé (brillanteur < 0,5 mg/l) : 0 fissure ≥ 50 % sur 8 coupes après 3 chocs thermiques, contre 5 sur 8 avant.',
+    actions:[{quoi:'8D demandé au fournisseur : suivi analytique du bain de cuivre avec seuil de brillanteur',qui:'Qualité fournisseurs',quand:'2026-10-15',statut:'fait'},{quoi:'Coupe après 3 chocs thermiques ajoutée au contrôle fournisseur avant livraison',qui:'Fournisseur',quand:'2026-10-30',statut:'fait'},{quoi:'Lecture des angles à ×100 ajoutée à la check-list de contrôle',qui:'Laboratoire',quand:'2026-10-20',statut:'fait'}],
+    critere:'Aucune fissure ≥ 50 % sur les coupes de 3 lots consécutifs',resultat:'0 fissure ≥ 50 % sur 3 lots (24 coupes)',standards:'Check-list de contrôle des coupes mise à jour (lecture ×100 des angles)',lecons:'Demander le suivi des bains chimiques dans le plan de surveillance de chaque fournisseur de PCB',statut:'clos',dateCloture:'2026-11-20',commentaire:'Clôture validée avec le donneur d\u2019ordre'});
+  const b=blankCase({sit:'interne',grav:'majeure',rec:'premiere',cause:'pistes',data:'mesures',ctrl:'mixte',sect:'defense'});
+  Object.assign(b,{titre:'Exemple – Arrachement du substrat aux lamages, PCB RF',client:'Donneur d\u2019ordre défense',reference:'EX-PCB-02',tags:'PCB, lamage, usinage, substrat, fournisseur',
+    qqoqcp:{quoi:'Arrachements de substrat et de fibres au bord des découpes de lamage ; cuivre nu visible le long des bords',qui:'Contrôle de réception',ou:'Lamages des circuits position 1 de chaque panneau',quand:'Premier lot d\u2019un nouveau fournisseur',comment:'Contrôle visuel puis mesure au microscope numérique',combien:'4 PCB sur 24 ; reste d\u2019isolant mesuré 31,5 µm pour 50 µm minimum'},
+    estpas:'EST sur la position 1 de chaque panneau. N\u2019EST PAS sur les positions 2 à 6.',
+    endiguement:'4 PCB isolés et rebutés. Contrôle à 100 % des lamages sur le reste du lot.',
+    ishikawa:{effet:'Arrachement du substrat aux lamages',main:'',matiere:'Substrat PTFE chargé, sensible à l\u2019usinage',methode:'Paramètres d\u2019usinage non adaptés à ce substrat',machine:'Fraise usée en début de panneau',milieu:'',mesure:'Reste d\u2019isolant non mesuré par le fournisseur'},
+    cause:'',actions:[{quoi:'Demander un 8D au fournisseur (usure d\u2019outil, paramètres d\u2019usinage)',qui:'Qualité fournisseurs',quand:'2026-12-10',statut:'en cours'}],critere:'Reste d\u2019isolant ≥ 50 µm sur 100 % des lamages de 3 lots'});
+  const c=blankCase({sit:'desaccord',grav:'majeure',sect:'defense'});
+  Object.assign(c,{titre:'Exemple – Contrôleurs pas d\u2019accord sur les joints brasés',client:'Donneur d\u2019ordre défense',reference:'EX-CEM-03',tags:'carte électronique, brasure, IPC-A-610, classe 3, MSA attributs',
+    qqoqcp:{quoi:'Taux de refus de 1 % à 7 % selon le contrôleur sur les mêmes cartes (mouillage et remplissage des trous traversants)',qui:'Contrôle visuel après brasage',ou:'Poste d\u2019inspection optique',quand:'Depuis l\u2019arrivée de 2 nouveaux contrôleurs',comment:'Écart vu au recontrôle',combien:'3 contrôleurs sur 5'},
+    ishikawa:{effet:'Jugements différents sur les joints brasés',main:'Formation au critère inégale',matiere:'',methode:'Critère de remplissage des trous mal connu (classe 3)',machine:'',milieu:'Grossissement différent selon le poste',mesure:'Pas de photos de référence acceptable / refus'},
+    cause:'Critère d\u2019acceptation classe 3 mal connu et pas de références visuelles au poste',actions:[{quoi:'Catalogue photo acceptable / défaut selon IPC-A-610 classe 3, validé par le donneur d\u2019ordre',qui:'Qualité',quand:'2026-12-20',statut:'en cours'},{quoi:'MSA attributs sur 30 cartes connues, puis habilitation',qui:'Qualité',quand:'2027-01-10',statut:'à faire'}],critere:'Accord entre contrôleurs ≥ 90 % en MSA attributs'});
+  cases.push(a,b,c);persist();toast('3 exemples ajoutés');
 }
 
 /* ---------- Vue : réglages ---------- */

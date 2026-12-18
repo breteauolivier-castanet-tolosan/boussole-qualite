@@ -6,25 +6,32 @@ const OPTS={
   cause:[["evidente","Évidente"],["pistes","Quelques pistes"],["inconnue","Inconnue"]],
   data:[["aucune","Aucune"],["comptage","Comptages de défauts"],["mesures","Mesures (cotes)"]],
   ctrl:[["visuel","Visuel"],["mesure","Instrument de mesure"],["mixte","Les deux"]],
-  sect:[["auto","Automobile"],["aero","Aéronautique"],["autre","Autre"]]
+  sect:[["defense","Défense"],["aero","Aéronautique"],["spatial","Spatial"],["ferro","Ferroviaire"],["auto","Automobile"],["autre","Autre"]]
 };
-const EXAMPLE={sit:"reclamation",grav:"majeure",rec:"deja",cause:"pistes",data:"comptage",ctrl:"visuel",sect:"auto",ctx:""};
+const EXAMPLE={sit:"reclamation",grav:"majeure",rec:"deja",cause:"pistes",data:"comptage",ctrl:"visuel",sect:"defense",ctx:""};
 const SHOW={ // critères utiles par situation
   reclamation:["grav","rec","cause","data","ctrl","sect"], interne:["grav","rec","cause","data","ctrl","sect"],
   derive:["grav","rec","cause","sect"], desaccord:["grav","sect"], chronique:["grav","cause","data","ctrl","sect"],
   nouveau:["sect","ctrl"], zone:["ctrl","sect"], direction:["data"]
 };
+const EN9100=["aero","defense","spatial"]; // secteurs couverts par l'EN 9100
+const isEN=s=>EN9100.includes(s.sect);
+const visRef=s=>["defense","aero"].includes(s.sect)?"ipc610":s.sect==="spatial"?"ecss7061":null; // critère visuel pour cartes électroniques
 const REFS={
-  iatf1024:{t:"IATF 16949 § 10.2.4 : détrompage (Poka-Yoke), relié à l'AMDEC",ok:true,u:"https://blog.aiag.org/core-tools-and-iatf-169492016-overview",s:"auto"},
-  iatf8511:{t:"IATF 16949 § 8.5.1.1 : plan de surveillance",ok:true,u:"https://blog.aiag.org/core-tools-and-iatf-169492016-overview",s:"auto"},
-  iatf9112:{t:"IATF 16949 § 9.1.1.2 : identification des outils statistiques",ok:true,u:"https://blog.aiag.org/core-tools-and-iatf-169492016-overview",s:"auto"},
-  iatf9223:{t:"IATF 16949 § 9.2.2.3 : audit de processus de fabrication",ok:true,u:"https://blog.aiag.org/core-tools-and-iatf-169492016-overview",s:"auto"},
-  iatf1023:{t:"IATF 16949 § 10.2.3 : résolution de problème",ok:false,s:"auto"},
-  iatfmsa:{t:"IATF 16949 § 7.1.5.1.1 : analyse des systèmes de mesure (MSA)",ok:false,s:"auto"},
-  fmea:{t:"AMDEC AIAG-VDA (2019) : 7 étapes, priorité d'action (AP)",ok:false,s:"auto"},
-  en8513:{t:"EN 9100:2018 § 8.5.1.3 : vérification du processus de production (premier article), à refaire après changement de conception, process ou outillage",ok:true,u:"https://fichespratiques.afnor.org/wp-content/uploads/2021/02/0108_FP-Aero-_01.2021-FR.pdf",s:"aero"},
-  en102:{t:"EN 9100:2018 § 10.2 : non-conformité et action corrective",ok:false,s:"aero"},
-  en811:{t:"EN 9100:2018 § 8.1.1 : gestion des risques opérationnels",ok:false,s:"aero"}
+  iatf1024:{t:"IATF 16949 § 10.2.4 : détrompage (Poka-Yoke), relié à l'AMDEC",ok:true,u:"https://blog.aiag.org/core-tools-and-iatf-169492016-overview",s:["auto"]},
+  iatf8511:{t:"IATF 16949 § 8.5.1.1 : plan de surveillance",ok:true,u:"https://blog.aiag.org/core-tools-and-iatf-169492016-overview",s:["auto"]},
+  iatf9112:{t:"IATF 16949 § 9.1.1.2 : identification des outils statistiques",ok:true,u:"https://blog.aiag.org/core-tools-and-iatf-169492016-overview",s:["auto"]},
+  iatf9223:{t:"IATF 16949 § 9.2.2.3 : audit de processus de fabrication",ok:true,u:"https://blog.aiag.org/core-tools-and-iatf-169492016-overview",s:["auto"]},
+  iatf1023:{t:"IATF 16949 § 10.2.3 : résolution de problème",ok:false,s:["auto"]},
+  iatfmsa:{t:"IATF 16949 § 7.1.5.1.1 : analyse des systèmes de mesure (MSA)",ok:false,s:["auto"]},
+  fmea:{t:"AMDEC AIAG-VDA (2019) : 7 étapes, priorité d'action (AP)",ok:false,s:["auto"]},
+  en8513:{t:"EN 9100:2018 § 8.5.1.3 : vérification du processus de production (premier article), à refaire après changement de conception, process ou outillage",ok:true,u:"https://fichespratiques.afnor.org/wp-content/uploads/2021/02/0108_FP-Aero-_01.2021-FR.pdf",s:EN9100},
+  en102:{t:"EN 9100:2018 § 10.2 : non-conformité et action corrective",ok:false,s:EN9100},
+  en811:{t:"EN 9100:2018 § 8.1.1 : gestion des risques opérationnels",ok:false,s:EN9100},
+  en9100:{t:"EN 9100:2018 : exigences qualité pour l'aéronautique, le spatial et la défense (c'est le titre de la norme)",ok:true,u:"https://knowledge.bsigroup.com/products/quality-management-systems-requirements-for-aviation-space-and-defence-organizations",s:EN9100},
+  ipc610:{t:"IPC-A-610J (2024) : critères d'acceptabilité des assemblages électroniques ; la classe 3 correspond aux produits « haute performance » (si cartes électroniques)",ok:true,u:"https://blog.ansi.org/ansi/acceptability-electronic-assemblies-ipc-a-610j-2024/",s:["defense","aero"]},
+  ecss7061:{t:"ECSS-Q-ST-70-61C (2022) : assemblage haute fiabilité CMS et traversants, critères d'acceptation et de refus (si cartes électroniques)",ok:true,u:"https://ecss.nl/wp-content/uploads/2022/04/ECSS-Q-ST-70-61C%288April2022%29.pdf",s:["spatial"]},
+  iso22163:{t:"ISO 22163:2023 (+ amendement 1:2024) : système de management de la qualité ferroviaire, qui définit l'inspection premier article (FAI)",ok:true,u:"https://www.era.europa.eu/era-railway-terminology-collection/firstarticleinspection(fai)/term/international_standard",s:["ferro"]}
 };
 /* ---------- Règles ---------- */
 const S=(tool,what,lv,ref)=>({tool,what,lv,ref});
@@ -45,7 +52,8 @@ function cadreOf(s){
       return ["8D, avec analyse Pareto","Problème chronique : on trie d'abord les causes par fréquence, puis on traite la première en 8D complet."];
     case 'nouveau':
       if(s.sect==='auto') return ["APQP / PPAP","Lancement automobile : planifier la qualité et prouver au client que le process est prêt avant la série."];
-      if(s.sect==='aero') return ["Planification qualité + FAI","Lancement aéronautique : analyse de risques, plan de surveillance, puis inspection premier article."];
+      if(isEN(s)) return ["Planification qualité + FAI",`Lancement ${({aero:"aéronautique",defense:"défense",spatial:"spatial"})[s.sect]} : analyse de risques, plan de surveillance, puis inspection premier article.`];
+      if(s.sect==='ferro') return ["Planification qualité + FAI","Lancement ferroviaire : analyse de risques, plan de surveillance, puis inspection premier article."];
       return ["AMDEC + plan de surveillance","Lancement : identifier les risques avant la série et définir comment on les maîtrise."];
     case 'zone': return ["Démarrage de poste","Une nouvelle zone de tri se construit dans l'ordre : organisation du poste, standard, qualification des trieurs, suivi."];
     case 'direction': return ["A3","Une seule feuille qui raconte le problème, l'analyse et le plan : le format adapté pour une revue de direction."];
@@ -64,7 +72,7 @@ function problemPlan(s,cadre){
   const P=[];
   const sec=[S("Endiguement","Bloquer les stocks suspects (chez vous, en transit, chez le client) et trier à 100 %. Enregistrer les quantités triées et rejetées.","Tech")];
   if(is8D) sec.unshift(S("Équipe (D1)","Nommer un pilote et réunir les bonnes personnes : production, qualité, méthodes, terrain.","Mgr"));
-  if(visual) sec.push(S("Pièce limite / catalogue défauts","Afficher au poste une pièce bonne, une mauvaise et la limite, pour que chaque trieur juge pareil.","Tech"));
+  if(visual) sec.push(S("Pièce limite / catalogue défauts","Afficher au poste une pièce bonne, une mauvaise et la limite, pour que chaque trieur juge pareil.","Tech",visRef(s)));
   P.push(["Sécuriser le client",d.sec,sec]);
 
   const dec=[S("QQOQCP","Écrire le problème en faits : quoi, qui, où, quand, comment, combien. Pas de cause à ce stade.","Tech")];
@@ -101,7 +109,8 @@ function problemPlan(s,cadre){
   const per=[S("AMDEC + plan de surveillance","Ajouter le mode de défaillance et revoir les notes. Mettre à jour les contrôles et fréquences.","Tech","iatf8511"),
     S("Audit de poste (LPA)","Vérifier régulièrement sur le terrain que le nouveau standard est appliqué.","Mgr","iatf9223"),
     S("Leçons apprises","Déployer la solution sur les produits, lignes ou sites similaires.","Mgr")];
-  if(s.sect==='aero') per.push(S("Premier article (FAI)","Si l'action change le process ou l'outillage, refaire la vérification premier article.","Tech","en8513"));
+  if(isEN(s)) per.push(S("Premier article (FAI)","Si l'action change le process ou l'outillage, refaire la vérification premier article.","Tech","en8513"));
+  else if(s.sect==='ferro') per.push(S("Premier article (FAI)","Si l'action change le process ou l'outillage, refaire l'inspection premier article.","Tech","iso22163"));
   if(is8D) per.push(S("Clôture (D8)","Valider la clôture avec le client et reconnaître le travail de l'équipe.","Mgr"));
   if(!is8D&&!dmaic) per.push(S("Règle d'escalade","Si le défaut revient, ouvrir un 8D complet.","Tech"));
   P.push(["Pérenniser",d.per,per]);
@@ -113,7 +122,7 @@ function desaccordPlan(s){
     ["Décrire le problème","J+1 à J+3",[S("QQOQCP","Quels défauts sont jugés différemment, par qui, sur quel poste, à quel moment.","Tech")]],
     ["Fiabiliser la mesure","sous 1 semaine",[S("MSA attributs","Préparer un lot de pièces connues (bonnes, mauvaises, limites), faire juger chaque trieur plusieurs fois à l'aveugle, mesurer l'accord entre eux et avec la référence.","Tech","iatfmsa")]],
     ["Analyser les causes","sous 10 jours",[S("Ishikawa","Critère flou, éclairage, fatigue, cadence, formation, pièce limite absente.","Tech"),S("5 Pourquoi","Sur chaque écart de jugement retenu.","Tech")]],
-    ["Agir sur la cause racine","sous 30 jours",[S("Catalogue défauts + pièces limites","Définir le critère avec des photos et des pièces réelles, validé par le client.","Tech"),S("Poste de contrôle","Corriger l'éclairage, la position, la cadence.","Tech"),S("Formation + habilitation","Former, puis habiliter chaque trieur sur la base du test. Mettre à jour la matrice de compétences.","Mgr")]],
+    ["Agir sur la cause racine","sous 30 jours",[S("Catalogue défauts + pièces limites","Définir le critère avec des photos et des pièces réelles, validé par le client.","Tech",visRef(s)),S("Poste de contrôle","Corriger l'éclairage, la position, la cadence.","Tech"),S("Formation + habilitation","Former, puis habiliter chaque trieur sur la base du test. Mettre à jour la matrice de compétences.","Mgr")]],
     ["Vérifier l'efficacité","2 à 4 semaines",[S("Refaire la MSA attributs","Même lot, mêmes trieurs : l'accord doit progresser.","Tech")]],
     ["Pérenniser","à la clôture",[S("Requalification périodique","Retester les trieurs à fréquence fixe et à chaque nouvel arrivant.","Mgr"),S("Audit de poste","Vérifier que le catalogue est présent et utilisé.","Mgr","iatf9223")]]
   ];
@@ -125,7 +134,8 @@ function nouveauPlan(s){
     ["Valider","pré-série",[S("MSA","Valider les moyens de mesure et de contrôle, y compris visuels.","Tech","iatfmsa")]]
   ];
   if(s.sect==='auto'){P[2][2].push(S("Capabilité préliminaire","Mesurer Ppk sur la pré-série pour les caractéristiques spéciales.","Tech","iatf9112"));P[2][2].push(S("Dossier PPAP","Rassembler les preuves et les soumettre au client.","Mgr"));}
-  else if(s.sect==='aero') P[2][2].push(S("Inspection premier article (FAI)","Vérifier une première pièce contre toute la définition et conserver le dossier.","Tech","en8513"));
+  else if(isEN(s)) P[2][2].push(S("Inspection premier article (FAI)","Vérifier une première pièce contre toute la définition et conserver le dossier.","Tech","en8513"));
+  else if(s.sect==='ferro') P[2][2].push(S("Inspection premier article (FAI)","Vérifier une première pièce contre toute la définition et conserver le dossier.","Tech","iso22163"));
   else P[2][2].push(S("Capabilité préliminaire","Vérifier que le process tient la tolérance avec une marge.","Tech"));
   P.push(["Démarrer","semaine 1",[S("Standard de travail","Instructions de poste et formation des opérateurs.","Tech"),S("Feuille de relevé","Compter les défauts dès les premières pièces.","Op")]]);
   P.push(["Pérenniser","après 1 à 3 mois",[S("Revue AMDEC","Mettre à jour avec les défauts réellement rencontrés.","Tech","fmea"),S("Audit de processus","Vérifier l'application des standards et du plan de surveillance.","Mgr","iatf9223")]]);
@@ -135,7 +145,7 @@ function zonePlan(s){
   const visual=s.ctrl!=='mesure';
   return [
     ["Organiser le poste","avant démarrage",[S("5S","Trier, ranger, nettoyer, puis fixer l'emplacement de chaque chose.","Op"),S("Management visuel","Zones bon / mauvais / à trier / en attente, identifiées au sol et par étiquettes.","Tech")]],
-    ["Définir le standard","avant démarrage",[S("Instruction de tri","Critère, méthode, cadence, enregistrement, réaction en cas de défaut.","Tech"),visual?S("Catalogue défauts + pièces limites","Validés avec le client avant de commencer.","Tech"):S("Moyen de mesure","Choisir l'instrument et la méthode de mesure.","Tech")]],
+    ["Définir le standard","avant démarrage",[S("Instruction de tri","Critère, méthode, cadence, enregistrement, réaction en cas de défaut.","Tech"),visual?S("Catalogue défauts + pièces limites","Validés avec le client avant de commencer.","Tech",visRef(s)):S("Moyen de mesure","Choisir l'instrument et la méthode de mesure.","Tech")]],
     ["Qualifier les trieurs","J0",[S(visual?"MSA attributs":"MSA / R&R",visual?"Tester chaque trieur sur des pièces connues avant de l'habiliter.":"Valider l'instrument et les opérateurs.","Tech","iatfmsa"),S("Matrice de compétences","Tracer qui est habilité sur quel tri.","Mgr")]],
     ["Suivre","dès J1",[S("Feuille de relevé","Compter par type de défaut, lot et équipe.","Op"),S("Pareto hebdomadaire","Remonter au client les défauts principaux.","Tech")]],
     ["Pérenniser","chaque semaine",[S("Audit de poste","Vérifier 5S, standard et enregistrements.","Mgr","iatf9223")]]
@@ -172,9 +182,9 @@ function computePlan(s){
   const [cadre,why]=cadreOf(s);
   const plan=s.sit==='desaccord'?desaccordPlan(s):s.sit==='nouveau'?nouveauPlan(s):s.sit==='zone'?zonePlan(s):s.sit==='direction'?directionPlan(s):problemPlan(s,cadre);
   const tr=traps(s,cadre);
-  const keys=[...new Set(plan.flatMap(p=>p[2].map(st=>st.ref)).filter(Boolean))].filter(k=>REFS[k].s===s.sect||(!show.includes('sect')&&REFS[k].s==='auto'));
-  if(s.sit!=='direction'&&s.sect==='aero') keys.push('en102');
-  if(s.sit==='nouveau'&&s.sect==='aero') keys.push('en811');
+  const keys=[...new Set(plan.flatMap(p=>p[2].map(st=>st.ref)).filter(Boolean))].filter(k=>REFS[k].s.includes(s.sect)||(!show.includes('sect')&&REFS[k].s.includes('auto')));
+  if(s.sit!=='direction'&&isEN(s)) keys.push('en9100','en102');
+  if(s.sit==='nouveau'&&isEN(s)) keys.push('en811');
   return {s,show,cadre,why,plan,traps:tr,refs:keys.map(k=>REFS[k])};
 }
 function optLabel(k,v){return (OPTS[k].find(o=>o[0]===v)||[,''])[1]}
